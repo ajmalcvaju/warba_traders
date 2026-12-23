@@ -3,7 +3,7 @@ node_modules/
 .next/
 out/
 dist/
-lib/
+firebase/functions/lib/
 build/
 .dart_tool/
 .pub-cache/
