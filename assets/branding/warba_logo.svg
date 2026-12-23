@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <clipPath id="circle-clip">
+      <circle cx="60" cy="60" r="54" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#circle-clip)">
+    <!-- Primary WARBA Maroon Circle -->
+    <circle cx="60" cy="60" r="54" fill="#7B131E" />
+    <!-- Upper White Chevron Architectural Peak -->
+    <path d="M60 12L104 54V82L60 40L16 82V54L60 12Z" fill="#FFFFFF" />
+    <!-- Lower Inner Maroon Chevron Cutout -->
+    <path d="M60 46L96 81V114H24V81L60 46Z" fill="#7B131E" />
+    <!-- Crisp Double White Accent Base Lines -->
+    <path d="M60 60L100 99V106L60 67L20 106V99L60 60Z" fill="#FFFFFF" />
+    <path d="M60 74L92 106V114H28V106L60 74Z" fill="#FFFFFF" />
+  </g>
+</svg>

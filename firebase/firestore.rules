@@ -1,0 +1,213 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ---------------------------------------------------------
+    // Helper Functions (Deny-by-default RBAC)
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    function hasAdminRole(role) {
+      return isAdmin() && request.auth.token.adminRole == role;
+    }
+
+    function isSuperAdmin() {
+      return hasAdminRole('super_admin');
+    }
+
+    function isApprovedUser() {
+      return isSignedIn() && (
+        request.auth.token.accountStatus == 'approved' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved'
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Public Catalogue (Read-only for authenticated users & catalogue previews)
+    // ---------------------------------------------------------
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isSuperAdmin() || hasAdminRole('catalogue_editor');
+    }
+
+    match /subcategories/{subId} {
+      allow read: if true;
+      allow write: if isSuperAdmin() || hasAdminRole('catalogue_editor');
+    }
+
+    match /brands/{brandId} {
+      allow read: if true;
+      allow write: if isSuperAdmin() || hasAdminRole('catalogue_editor');
+    }
+
+    match /products/{productId} {
+      allow read: if resource.data.published == true || isAdmin();
+      allow write: if isSuperAdmin() || hasAdminRole('catalogue_editor');
+    }
+
+    match /banners/{bannerId} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow write: if isSuperAdmin() || hasAdminRole('catalogue_editor');
+    }
+
+    match /homeConfig/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin() || hasAdminRole('catalogue_editor');
+    }
+
+    match /offers/{offerId} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow write: if isSuperAdmin() || hasAdminRole('catalogue_editor');
+    }
+
+    // ---------------------------------------------------------
+    // Users (Customers & Plumbers)
+    // Users can read their own profile and update only safe non-privileged fields.
+    // Account status, role, and wallet fields are strictly server-only.
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      // Plumbers may self-register only with role == 'plumber' and status == 'pending'
+      allow create: if isOwner(userId)
+        && request.resource.data.role == 'plumber'
+        && request.resource.data.status == 'pending';
+      allow update: if isSuperAdmin() || (
+        isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['status', 'accountStatus', 'role', 'approvedBy', 'approvedAt', 'suspendedAt'])
+      );
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Financial Collections — Strictly Server-Write Only
+    // Customers & Plumbers can NEVER write balances, credits, or payment status.
+    // ---------------------------------------------------------
+    match /loyaltyWallets/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if false;
+    }
+
+    match /loyaltyTransactions/{txId} {
+      allow read: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /purchaseInvoices/{invoiceId} {
+      allow read: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isApprovedUser()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending_review';
+      allow update, delete: if false; // All state transitions via Cloud Functions
+    }
+
+    match /invoiceRegistry/{hashId} {
+      allow get: if isApprovedUser() || isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    match /originalBillingRecords/{recordId} {
+      allow read: if isAdmin();
+      allow write: if isSuperAdmin() || hasAdminRole('verification_manager');
+    }
+
+    match /cashRedemptionRequests/{requestId} {
+      allow read: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isApprovedUser()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update, delete: if false; // State transitions & wallet debits strictly server-only
+    }
+
+    match /payments/{paymentId} {
+      allow read: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Notifications
+    // ---------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']);
+      allow create, delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Staff & Employee Identity (Strictly isolated from Admin Auth & Customers)
+    // ---------------------------------------------------------
+    match /employees/{employeeId} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    match /employeeIdCards/{cardId} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    // Unified Digital Cards (Plumber Privilege Cards & Employee ID Cards)
+    // Owners can read their own issued card; all writes are strictly server-only via Cloud Functions.
+    match /digitalCards/{cardId} {
+      allow read: if (isSignedIn() && resource.data.subjectId == request.auth.uid) || isSuperAdmin();
+      allow write: if false;
+    }
+
+    // Atomic sequence counters (WT-PLB- / WT-EMP-) — strictly server-only
+    match /systemCounters/{counterId} {
+      allow read, write: if false;
+    }
+
+    // Public QR verification projections contain ONLY approved public fields
+    // (no home address, DOB, personal mobile, or emergency contact).
+    match /publicStaffVerifications/{token} {
+      allow get: if true;
+      allow list: if false; // Prevent enumeration of tokens
+      allow create, delete: if false; // Managed exclusively by server/Admin SDK
+      // Card owner may sync ONLY their display name & photoUrl (never status, ID, or expiry)
+      allow update: if isSignedIn()
+        && resource.data.subjectUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['photoUrl', 'fullName', 'updatedAt']);
+    }
+
+    // ---------------------------------------------------------
+    // Administration, Audit Logs & System Settings
+    // ---------------------------------------------------------
+    match /administrators/{adminId} {
+      allow read: if isAdmin();
+      allow write: if isSuperAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false; // Immutable: written exclusively by Cloud Functions
+    }
+
+    match /dashboardMetrics/{metricId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /businessSettings/{settingId} {
+      allow read: if isAdmin();
+      allow write: if isSuperAdmin();
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

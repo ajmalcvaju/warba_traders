@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="warbaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E10615" />
+      <stop offset="100%" stop-color="#7B131E" />
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="28" fill="url(#warbaGrad)" />
+  <path d="M60 18L100 57V80L60 41L20 80V57L60 18Z" fill="#FFFFFF" />
+  <path d="M60 48L93 80V104H27V80L60 48Z" fill="url(#warbaGrad)" />
+  <path d="M60 61L96 96V103L60 68L24 103V96L60 61Z" fill="#FFFFFF" />
+</svg>

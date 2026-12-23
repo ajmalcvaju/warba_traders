@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>WARBA TRADERS — Official Digital Privilege Card</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23E10615'/%3E%3Cstop offset='100%25' stop-color='%237B131E'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='120' rx='28' fill='url(%23g)'/%3E%3Cpath d='M60 18L100 57V80L60 41L20 80V57L60 18Z' fill='%23FFF'/%3E%3Cpath d='M60 48L93 80V104H27V80L60 48Z' fill='url(%23g)'/%3E%3Cpath d='M60 61L96 96V103L60 68L24 103V96L60 61Z' fill='%23FFF'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --maroon: #7B131E;
+      --maroon-dark: #5A050C;
+      --obsidian: #14090B;
+      --crimson: #CC0012;
+      --crimson-bright: #E10615;
+      --bg: #F6F8FB;
+      --ink: #0F172A;
+      --ink-sec: #475569;
+      --muted: #64748B;
+      --border: #E2E8F0;
+      --green-bg: #ECFDF5;
+      --green-bd: #A7F3D0;
+      --green-fg: #047857;
+      --red-bg: #FEF2F2;
+      --red-bd: #FECACA;
+      --red-fg: #B91C1C;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--bg);
+      background-image: radial-gradient(rgba(123, 19, 30, 0.05) 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      padding: 13px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .topbar-inner {
+      max-width: 420px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .topbar-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .verified-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      background: var(--green-bg);
+      color: var(--green-fg);
+      border: 1px solid var(--green-bd);
+    }
+    .verified-chip.err {
+      background: var(--red-bg);
+      color: var(--red-fg);
+      border-color: var(--red-bd);
+    }
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 420px;
+      margin: 0 auto;
+      padding: 18px 16px 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* 3D Flip Card Stage */
+    .scene {
+      width: 312px;
+      height: 492px;
+      perspective: 1200px;
+      margin-top: 14px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .flip-card {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .flip-card.is-flipped {
+      transform: rotateY(180deg);
+    }
+    .face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      background: #fff;
+      border-radius: 24px;
+      border: 1px solid var(--border);
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.14);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .face.back {
+      transform: rotateY(180deg);
+    }
+
+    /* Card Header */
+    .card-hdr {
+      background: linear-gradient(135deg, #5A050C 0%, #14090B 62%, #2B070B 100%);
+      border-bottom: 4px solid var(--crimson-bright);
+      padding: 16px 16px 15px;
+      color: #fff;
+    }
+    .card-hdr.front-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .card-hdr.back-hdr {
+      text-align: center;
+    }
+    .w-title {
+      font-size: 18px;
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: 0.3px;
+    }
+    .w-sub {
+      font-size: 12.5px;
+      letter-spacing: 1.5px;
+      color: rgba(255,255,255,0.78);
+      margin-top: 2px;
+    }
+    .w-addr {
+      font-size: 9.5px;
+      color: rgba(255,255,255,0.72);
+      margin-top: 3px;
+    }
+
+    /* Front Body */
+    .portrait-wrap {
+      position: relative;
+      width: 104px;
+      height: 104px;
+      margin: 14px auto 0;
+    }
+    .portrait {
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      border: 3.5px solid var(--crimson);
+      background: #FDF2F3;
+      color: var(--maroon);
+      font-size: 32px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .portrait img { width: 100%; height: 100%; object-fit: cover; }
+    .wrench-badge {
+      position: absolute;
+      right: -2px;
+      bottom: 0;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--crimson);
+      border: 2.5px solid #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(204,0,18,0.3);
+    }
+    .holder-name {
+      margin-top: 10px;
+      padding: 0 14px;
+      text-align: center;
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .holder-desig {
+      text-align: center;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-sec);
+      margin-top: 2px;
+    }
+    .card-pill {
+      margin: 10px auto 0;
+      width: 224px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #E10615, #A8000C);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      text-align: center;
+    }
+    .front-info {
+      flex: 1;
+      padding: 14px 16px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .fields {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .field-lbl { font-size: 9.5px; color: var(--muted); line-height: 1.1; }
+    .field-val { font-size: 11.5px; font-weight: 900; color: var(--ink); margin-top: 1px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    .verify-seal {
+      width: 86px;
+      padding: 10px 6px;
+      border-radius: 16px;
+      border: 1.8px solid rgba(4, 120, 87, 0.35);
+      background: #ECFDF5;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .verify-seal-txt {
+      font-size: 9.5px;
+      font-weight: 900;
+      color: #047857;
+      margin-top: 4px;
+      line-height: 1.2;
+      text-transform: uppercase;
+    }
+
+    .front-footer {
+      border-top: 1px solid var(--border);
+      padding: 8px 16px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.8px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .bottom-stripe {
+      height: 8px;
+      background: linear-gradient(90deg, #14090B, #E10615);
+    }
+
+    /* Back Body */
+    .range-pill {
+      margin: 12px auto 10px;
+      padding: 6px 22px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #E10615, #B8000E);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+    .range-grid {
+      flex: 1;
+      padding: 0 14px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-content: center;
+      gap: 8px;
+    }
+    .range-tile {
+      width: 88px;
+      height: 68px;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 5px;
+      text-align: center;
+    }
+    .range-tile span {
+      font-size: 9.8px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+    .back-footer {
+      background: linear-gradient(135deg, #5A050C 0%, #14090B 65%);
+      border-top: 3px solid var(--crimson-bright);
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: #fff;
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+
+    /* Flip Button & Action Bar */
+    .flip-btn {
+      margin-top: 14px;
+      background: transparent;
+      border: none;
+      color: var(--maroon);
+      font-size: 13px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      padding: 6px 12px;
+    }
+    .call-btn {
+      margin-top: 10px;
+      width: 312px;
+      padding: 13px 16px;
+      border-radius: 16px;
+      background: linear-gradient(90deg, #7B131E, #4A070F);
+      color: #fff;
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 10px 22px rgba(123, 19, 30, 0.24);
+    }
+
+    /* Invalid State */
+    .invalid-card {
+      width: 100%;
+      margin-top: 14px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 26px 20px;
+      text-align: center;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+    }
+    .loader {
+      padding: 60px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .spinner {
+      width: 34px;
+      height: 34px;
+      border: 3px solid #E2E8F0;
+      border-top-color: var(--maroon);
+      border-radius: 50%;
+      margin: 0 auto 12px;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    footer {
+      background: #fff;
+      border-top: 1px solid var(--border);
+      padding: 12px 16px;
+      text-align: center;
+      font-size: 10.5px;
+      color: #94A3B8;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-title">
+        <svg width="28" height="28" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="60" cy="60" r="56" fill="#7B131E"/>
+          <path d="M60 16 L100 54 L100 78 L60 40 L20 78 L20 54 Z" fill="#FFFFFF"/>
+          <path d="M60 58 L94 91 L94 98 L60 65 L26 98 L26 91 Z" fill="#FFFFFF"/>
+          <path d="M60 72 L86 98 L86 104 L34 104 L34 98 Z" fill="#FFFFFF"/>
+        </svg>
+        <span>WARBA Privilege Card</span>
+      </div>
+      <span style="font-size:11px;font-weight:700;color:#64748B;">Official Verify</span>
+    </div>
+  </div>
+
+  <main id="app">
+    <div class="loader">
+      <div class="spinner"></div>
+      Verifying WARBA TRADERS digital card...
+    </div>
+  </main>
+
+  <footer>
+    Date of birth, blood group, mobile number &amp; home address are strictly hidden on public verification.
+  </footer>
+
+  <script>
+    const PROJECT_ID = "warba-traders";
+
+    const RANGE_ITEMS = [
+      ["Electrical", '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M13 2L4.5 13.5H11L10 22L19.5 10.5H13L13 2Z" fill="#CC0012"/></svg>'],
+      ["Lighting", '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 4a6 6 0 0 1 6 6v2H6v-2a6 6 0 0 1 6-6zm-3 10h6a3 3 0 0 1-6 0zM12 2v2" fill="#CC0012"/></svg>'],
+      ["Paint, Putty,<br/>Tile gum", '<svg width="20" height="20" viewBox="0 0 24 24"><rect x="4" y="4" width="13" height="6" rx="1.5" fill="#CC0012"/><path d="M17 7h2v5h-7v8h-2v-9h7V7z" fill="#CC0012"/></svg>'],
+      ["Plumbing", '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M19 6.5a4 4 0 0 1-5 5l-5.5 5.5a1.5 1.5 0 1 1-2.1-2.1L11.9 9.4a4 4 0 0 1 5-5l-2 2 2.1 2.1 2-2z" fill="#1E293B"/></svg>'],
+      ["Water tank", '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 4L4 10v10h16V10l-8-6zm0 6.5c1.5 1.8 2.5 3.1 2.5 4.3a2.5 2.5 0 0 1-5 0c0-1.2 1-2.5 2.5-4.3z" fill="#1E293B"/></svg>'],
+      ["Sanitary", '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M6 12V6a2 2 0 0 1 4 0v1h-2V6a.5.5 0 0 0-1 0v6h13v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-2h2z" fill="#1E293B"/></svg>'],
+      ["CP fittings", '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M5 11h14v3H5v-3zm3-5h2v12H8V6zm6 0h2v12h-2V6z" fill="#1E293B"/></svg>'],
+      ["Hardware", '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l2.1-2.1a4 4 0 0 1-5.4 5.4l-6.6 6.6a1.5 1.5 0 0 1-2.1-2.1l6.6-6.6a4 4 0 0 1 5.4-5.4l-3 1.2z" fill="#1E293B"/></svg>'],
+      ["Locks", '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h2v10H5V10h2zm2 0h6V7a3 3 0 0 0-6 0v3z" fill="#1E293B"/></svg>'],
+      ["Tools", '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M9 5h6v2h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4V5zm2 2h2V6.5h-2V7zm-5 5v6h12v-6H6z" fill="#1E293B"/></svg>'],
+      ["Hand tools", '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M20 7.5a4.5 4.5 0 0 1-6.2 4.1l-6.4 6.4a1.6 1.6 0 1 1-2.3-2.3l6.4-6.4A4.5 4.5 0 0 1 15.6 3l-2.3 2.3 2.4 2.4L18 5.4c1.2.4 2 1.2 2 2.1z" fill="#1E293B"/></svg>']
+    ];
+
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function initials(name) {
+      return String(name || "WT").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "WT";
+    }
+
+    function extractToken() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("token")) return params.get("token").trim();
+      const parts = window.location.pathname.split("/").filter(Boolean);
+      const vIdx = parts.indexOf("verify");
+      if (vIdx >= 0 && parts[vIdx + 1]) return decodeURIComponent(parts[vIdx + 1]).trim();
+      if (parts.length > 0 && parts[0] !== "index.html") return decodeURIComponent(parts[parts.length - 1]).trim();
+      return "";
+    }
+
+    function renderInvalid(token, reason) {
+      document.getElementById("app").innerHTML = `
+        <div class="verified-chip err">&#9888; Revoked, Expired, or Invalid Card</div>
+        <div class="invalid-card">
+          <div class="portrait" style="border-color:#DC2626;background:#FEF2F2;color:#B91C1C;width:76px;height:76px;margin:0 auto;font-size:28px;">&#10005;</div>
+          <h1 style="font-size:19px;font-weight:900;margin-top:14px;">Verification Declined</h1>
+          <p style="font-size:12.5px;color:#64748B;margin-top:6px;line-height:1.45;">
+            ${esc(reason || "This digital card is no longer valid for WARBA TRADERS representation.")}
+          </p>
+          <p style="font-size:12px;color:#475569;margin-top:10px;">
+            Token: <span class="mono" style="font-weight:800;color:#0F172A;">${esc(token || "MISSING")}</span>
+          </p>
+        </div>
+        <a class="call-btn" href="tel:+918089983111">&#9742; Call Store Desk · 8089983111</a>
+      `;
+    }
+
+    function renderVerified(r) {
+      const isPlumber = r.cardType === "plumber_privilege";
+      const pillTitle = isPlumber ? "Privilege Card" : "Employee ID Card";
+      const idLabel = isPlumber ? "Member ID" : "Employee ID";
+      const topBadge = isPlumber
+        ? "Active · Verified Registered Plumber"
+        : "Active · Verified WARBA Employee";
+      const avatarHtml = r.photoUrl && (r.photoUrl.startsWith("http") || r.photoUrl.startsWith("data:image"))
+        ? `<img src="${esc(r.photoUrl)}" alt="${esc(r.fullName)}" />`
+        : esc(initials(r.fullName));
+
+      const tilesHtml = RANGE_ITEMS.map(([label, svg]) =>
+        `<div class="range-tile">${svg}<span>${label}</span></div>`
+      ).join("");
+
+      document.getElementById("app").innerHTML = `
+        <div class="verified-chip">&#10004; ${esc(topBadge)}</div>
+
+        <div class="scene" id="card-scene">
+          <div class="flip-card" id="flip-card">
+            <!-- FRONT SIDE -->
+            <div class="face front">
+              <div class="card-hdr front-hdr">
+                <svg width="38" height="38" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+                  <circle cx="60" cy="60" r="56" fill="#7B131E"/>
+                  <path d="M60 16 L100 54 L100 78 L60 40 L20 78 L20 54 Z" fill="#FFFFFF"/>
+                  <path d="M60 58 L94 91 L94 98 L60 65 L26 98 L26 91 Z" fill="#FFFFFF"/>
+                  <path d="M60 72 L86 98 L86 104 L34 104 L34 98 Z" fill="#FFFFFF"/>
+                </svg>
+                <div style="text-align:left;min-width:0;">
+                  <div class="w-title">WARBA</div>
+                  <div class="w-sub">TRADERS</div>
+                  <div class="w-addr">${esc(r.branch)}</div>
+                </div>
+              </div>
+
+              <div class="portrait-wrap">
+                <div class="portrait">${avatarHtml}</div>
+                <div class="wrench-badge">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+                    <path d="M19 6.5a4 4 0 0 1-5 5l-5.5 5.5a1.5 1.5 0 1 1-2.1-2.1L11.9 9.4a4 4 0 0 1 5-5l-2 2 2.1 2.1 2-2z" fill="#FFFFFF"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="holder-name">${esc(r.fullName)}</div>
+              <div class="holder-desig">${esc(r.designation)}</div>
+              <div class="card-pill">${esc(pillTitle)}</div>
+
+              <div class="front-info">
+                <div class="fields">
+                  <div class="field">
+                    <svg width="16" height="16" viewBox="0 0 24 24" style="flex-shrink:0;"><circle cx="12" cy="8" r="4" fill="#CC0012"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6z" fill="#CC0012"/></svg>
+                    <div>
+                      <div class="field-lbl">${esc(idLabel)}</div>
+                      <div class="field-val mono">${esc(r.code)}</div>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <svg width="16" height="16" viewBox="0 0 24 24" style="flex-shrink:0;"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="#CC0012"/></svg>
+                    <div>
+                      <div class="field-lbl">Branch</div>
+                      <div class="field-val">Pullaloor, Calicut</div>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <svg width="16" height="16" viewBox="0 0 24 24" style="flex-shrink:0;"><path d="M12 2l7 4v6c0 5-3.5 9.2-7 10-3.5-.8-7-5-7-10V6l7-4z" fill="#047857"/><path d="m9 12 2 2 4-4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+                    <div>
+                      <div class="field-lbl">Verification Status</div>
+                      <div class="field-val" style="color:#047857;">Active · Authentic</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="verify-seal">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" style="margin:0 auto;display:block;">
+                    <circle cx="12" cy="12" r="10" fill="#047857"/>
+                    <path d="m8.5 12.2 2.3 2.3 4.7-4.8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  <div class="verify-seal-txt">WARBA<br/>Verified</div>
+                </div>
+              </div>
+
+              <div class="front-footer">
+                <span>Issued: ${esc(r.issuedOn || "Verified")}</span>
+                <span>Valid: ${esc(r.validUntil || "Active")}</span>
+              </div>
+              <div class="bottom-stripe"></div>
+            </div>
+
+            <!-- BACK SIDE -->
+            <div class="face back">
+              <div class="card-hdr back-hdr">
+                <div class="w-title" style="font-size:17px;letter-spacing:0.6px;">WARBA TRADERS</div>
+                <div class="w-addr">${esc(r.branch)}</div>
+              </div>
+              <div class="range-pill">Our Product Range</div>
+              <div class="range-grid">${tilesHtml}</div>
+              <a class="back-footer" href="tel:+918089983111" onclick="event.stopPropagation();">
+                <svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#E10615"/><path d="M9.2 6.8c-.3-.7-1-.9-1.6-.6l-1.3.7c-.6.3-.9 1-.7 1.7 1 3.7 3.9 6.6 7.6 7.6.7.2 1.4-.1 1.7-.7l.7-1.3c.3-.6.1-1.3-.6-1.6l-1.9-.8c-.5-.2-1.1-.1-1.5.3l-.5.6a7.7 7.7 0 0 1-3.4-3.4l.6-.5c.4-.4.5-1 .3-1.5l-.4-1.5z" fill="#FFFFFF"/></svg>
+                <span>8089983111 &nbsp;|&nbsp; 8714053111</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="flip-btn" id="flip-btn">
+          &#8635; <span id="flip-label">Tap card to flip to Back</span>
+        </button>
+
+        <a class="call-btn" href="tel:+918089983111">
+          &#9742; Confirm with Store Desk · 8089983111
+        </a>
+      `;
+
+      const cardEl = document.getElementById("flip-card");
+      const labelEl = document.getElementById("flip-label");
+      const toggleFlip = () => {
+        const flipped = cardEl.classList.toggle("is-flipped");
+        labelEl.textContent = flipped ? "Tap card to view Front" : "Tap card to flip to Back";
+      };
+      document.getElementById("card-scene").addEventListener("click", toggleFlip);
+      document.getElementById("flip-btn").addEventListener("click", toggleFlip);
+    }
+
+    (async () => {
+      const token = extractToken();
+      if (!token) {
+        renderInvalid("", "No card token was provided in the verification URL.");
+        return;
+      }
+      try {
+        const res = await fetch(
+          `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/publicStaffVerifications/${encodeURIComponent(token)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) {
+          renderInvalid(token);
+          return;
+        }
+        const json = await res.json();
+        const f = json.fields;
+        if (!f) {
+          renderInvalid(token);
+          return;
+        }
+        const status = f.status?.stringValue || "revoked";
+        if (status !== "active") {
+          renderInvalid(token, "This card has been revoked or deactivated by WARBA TRADERS.");
+          return;
+        }
+        const cardType = f.cardType?.stringValue || "plumber_privilege";
+        renderVerified({
+          token,
+          cardType,
+          code: f.cardCode?.stringValue || token,
+          fullName: f.fullName?.stringValue || "WARBA Member",
+          designation: f.designation?.stringValue || "Registered Plumber",
+          branch: f.branch?.stringValue || "Muttanchery Road, Pullaloor, Calicut",
+          issuedOn: f.issuedOn?.stringValue || "",
+          validUntil: f.validUntil?.stringValue || "",
+          photoUrl: f.photoUrl?.stringValue || "",
+        });
+      } catch (e) {
+        renderInvalid(token, "Could not connect to WARBA TRADERS verification server. Please check your internet connection.");
+      }
+    })();
+  </script>
+</body>
+</html>

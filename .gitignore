@@ -1,0 +1,25 @@
+# Dependencies & build outputs
+node_modules/
+.next/
+out/
+dist/
+lib/
+build/
+.dart_tool/
+.pub-cache/
+
+# Environment & secret files (NEVER commit)
+.env
+.env.local
+.env.*.local
+*firebase-adminsdk*.json
+*.jks
+*.keystore
+key.properties
+apps/mobile/android/app/google-services.json
+apps/mobile/ios/Runner/GoogleService-Info.plist
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,40 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+    function isApprovedUser() {
+      return isSignedIn() && request.auth.token.accountStatus == 'approved';
+    }
+
+    // Sensitive Purchase Invoices (Photos & PDFs) — Protected storage
+    match /invoices/{userId}/{invoiceId}/{fileName} {
+      allow read: if (isSignedIn() && request.auth.uid == userId) || isAdmin();
+      allow write: if isApprovedUser()
+        && request.auth.uid == userId
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+            || request.resource.contentType == 'application/pdf');
+    }
+
+    // Manual Cash Redemption Payment Proofs — Admin only
+    match /payment-proofs/{redemptionId}/{fileName} {
+      allow read, write: if isAdmin();
+    }
+
+    // Generated Print-Ready CR80/A4 Employee ID Card PDFs — Super Admin only
+    match /employee-id-pdfs/{cardId}/{fileName} {
+      allow read, write: if isAdmin() && request.auth.token.adminRole == 'super_admin';
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "warba-traders-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "description": "WARBA TRADERS full-stack commercial ecosystem (Flutter Mobile, Next.js Super Admin, Firebase Backend)",
+  "workspaces": [
+    "packages/*",
+    "apps/admin-web",
+    "backend/functions"
+  ],
+  "scripts": {
+    "dev:admin": "npm --workspace=apps/admin-web run dev",
+    "build:admin": "npm --workspace=apps/admin-web run build",
+    "build:functions": "npm --workspace=backend/functions run build",
+    "typecheck:admin": "npm --workspace=apps/admin-web run typecheck",
+    "typecheck:functions": "npm --workspace=backend/functions run typecheck",
+    "typecheck:contracts": "npm --workspace=packages/shared-contracts run typecheck"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}
