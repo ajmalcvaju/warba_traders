@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ShieldCheck,
   FileScan,
   QrCode,
   Mail,
@@ -13,11 +12,7 @@ import {
   ArrowRight,
   LockKeyhole,
 } from "lucide-react";
-import {
-  signInWithEmailAndPassword,
-  sendPasswordResetEmail,
-  signOut,
-} from "firebase/auth";
+import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { WarbaLogo } from "@/components/warba-logo";
 import { OFFICIAL_STORE } from "@/lib/dev-fixtures";
 import { getFirebaseClient } from "@/lib/firebase";
@@ -30,12 +25,10 @@ export default function AdminLoginPage() {
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    setInfoMsg(null);
     setLoading(true);
 
     const { auth } = getFirebaseClient();
@@ -69,24 +62,6 @@ export default function AdminLoginPage() {
           : msg
       );
       setLoading(false);
-    }
-  };
-
-  const handleForgotPassword = async () => {
-    setErrorMsg(null);
-    setInfoMsg(null);
-    const { auth } = getFirebaseClient();
-    if (!auth || !identifier.includes("@")) {
-      setErrorMsg("Enter your Super Admin email address first.");
-      return;
-    }
-    try {
-      await sendPasswordResetEmail(auth, identifier.trim());
-      setInfoMsg(`Password reset email sent to ${identifier.trim()}.`);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Could not send reset email."
-      );
     }
   };
 
@@ -186,11 +161,6 @@ export default function AdminLoginPage() {
                 {errorMsg}
               </div>
             )}
-            {infoMsg && (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
-                {infoMsg}
-              </div>
-            )}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Admin Email or Mobile
@@ -208,18 +178,9 @@ export default function AdminLoginPage() {
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-slate-700">
-                  Password
-                </label>
-                <button
-                  type="button"
-                  onClick={handleForgotPassword}
-                  className="text-xs font-semibold text-[#7B131E] hover:underline"
-                >
-                  Forgot password?
-                </button>
-              </div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Password
+              </label>
               <div className="relative">
                 <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -244,7 +205,7 @@ export default function AdminLoginPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center text-xs">
               <label className="inline-flex items-center gap-2 text-slate-600 cursor-pointer">
                 <input
                   type="checkbox"
@@ -254,9 +215,6 @@ export default function AdminLoginPage() {
                 />
                 Keep this workstation signed in
               </label>
-              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                <ShieldCheck className="h-3.5 w-3.5" /> 2FA Enabled
-              </span>
             </div>
 
             <button
