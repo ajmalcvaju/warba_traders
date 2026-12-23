@@ -24,7 +24,6 @@ import {
   Banknote,
   IdCard,
   QrCode,
-  BarChart3,
   History,
   Settings,
   Search,
@@ -96,7 +95,6 @@ const NAV_GROUPS: NavGroup[] = [
   {
     section: "SYSTEM",
     items: [
-      { label: "Reports", href: "/reports", icon: BarChart3 },
       { label: "Audit Logs", href: "/system/audit-logs", icon: History },
       { label: "Settings", href: "/system/settings", icon: Settings },
     ],

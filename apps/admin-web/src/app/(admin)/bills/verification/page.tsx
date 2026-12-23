@@ -12,6 +12,7 @@ import { Badge, Card, DevModeBanner, PageHeader } from "@/components/ui/primitiv
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { ImagePreviewModal } from "@/components/ui/image-preview-modal";
 import {
+  invalidateLiveCache,
   subscribeLiveInvoices,
   verifyInvoiceServerSide,
   type LiveInvoiceRecord,
@@ -21,6 +22,9 @@ import { formatINR } from "@/lib/utils";
 export default function InvoiceVerificationPage() {
   const [invoices, setInvoices] = useState<LiveInvoiceRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "pending_review" | "approved" | "rejected"
+  >("all");
   const [selectedId, setSelectedId] = useState("");
   const [billNo, setBillNo] = useState("");
   const [billDate, setBillDate] = useState("");
@@ -49,7 +53,22 @@ export default function InvoiceVerificationPage() {
     return () => unsub();
   }, []);
 
-  const selected = invoices.find((i) => i.id === selectedId) ?? invoices[0] ?? null;
+  const pendingCount = invoices.filter((i) => i.status === "pending_review").length;
+  const approvedCount = invoices.filter((i) => i.status === "approved").length;
+  const rejectedCount = invoices.filter((i) => i.status === "rejected").length;
+
+  const filteredInvoices = invoices.filter((i) => {
+    if (statusFilter === "all") return true;
+    if (statusFilter === "pending_review") {
+      return i.status !== "approved" && i.status !== "rejected";
+    }
+    return i.status === statusFilter;
+  });
+
+  const selected =
+    filteredInvoices.find((i) => i.id === selectedId) ??
+    filteredInvoices[0] ??
+    null;
 
   useEffect(() => {
     if (!selected) return;
@@ -77,6 +96,7 @@ export default function InvoiceVerificationPage() {
     setBusy(false);
     setConfirmAction(null);
     if (res.ok) {
+      invalidateLiveCache("invoices", "wallets", "invoiceLocks");
       setManualVerified(false);
       setResultPopup(
         decision === "approve"
@@ -100,8 +120,6 @@ export default function InvoiceVerificationPage() {
     }
   };
 
-  const pendingCount = invoices.filter((i) => i.status === "pending_review").length;
-
   return (
     <div>
       <DevModeBanner />
@@ -123,27 +141,73 @@ export default function InvoiceVerificationPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left Queue */}
         <Card className="lg:col-span-5 overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-            <span className="text-sm font-bold text-slate-900">
-              Submitted ESTIMATE Bills ({invoices.length})
-            </span>
-            <Badge variant="success">Live Firestore</Badge>
+          <div className="px-5 py-3.5 border-b border-slate-100 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-slate-900">
+                Submitted ESTIMATE Bills ({filteredInvoices.length})
+              </span>
+              <Badge variant="success">Live Firestore</Badge>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["all", `All (${invoices.length})`],
+                  ["pending_review", `Pending (${pendingCount})`],
+                  ["approved", `Approved (${approvedCount})`],
+                  ["rejected", `Rejected (${rejectedCount})`],
+                ] as const
+              ).map(([val, label]) => {
+                const active = statusFilter === val;
+                const activeTone =
+                  val === "approved"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : val === "pending_review"
+                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                      : val === "rejected"
+                        ? "bg-rose-50 text-rose-700 border-rose-200"
+                        : "bg-[#FDF2F3] text-[#7B131E] border-rose-200";
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setStatusFilter(val)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold border transition-colors ${
+                      active
+                        ? activeTone
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           {loading ? (
             <div className="p-8 text-center text-xs text-slate-500">
               Loading live bills...
             </div>
-          ) : invoices.length === 0 ? (
+          ) : filteredInvoices.length === 0 ? (
             <div className="p-10 text-center">
               <ReceiptText className="h-8 w-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-sm font-semibold text-slate-700">No bills submitted yet</p>
+              <p className="text-sm font-semibold text-slate-700">
+                {invoices.length === 0
+                  ? "No bills submitted yet"
+                  : `No ${
+                      statusFilter === "pending_review"
+                        ? "pending"
+                        : statusFilter
+                    } bills found`}
+              </p>
               <p className="text-xs text-slate-500 mt-1">
-                ESTIMATE slips uploaded by plumbers on the mobile app will appear here in real time.
+                {invoices.length === 0
+                  ? "ESTIMATE slips uploaded by plumbers on the mobile app will appear here in real time."
+                  : "Switch to another filter tab above to view other submitted bills."}
               </p>
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {invoices.map((inv) => (
+              {filteredInvoices.map((inv) => (
                 <button
                   key={inv.id}
                   type="button"
