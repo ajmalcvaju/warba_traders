@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase";
 import {
+  prefetchAdminCoreData,
   subscribeLiveUsers,
   subscribeLiveInvoices,
   subscribeLiveInvoiceLocks,
@@ -166,6 +167,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         pendingRedemptions: rows.filter((r) => r.status === "pending").length,
       }))
     );
+    prefetchAdminCoreData();
     return () => {
       u1();
       u2();

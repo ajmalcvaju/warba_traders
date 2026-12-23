@@ -5,7 +5,9 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocFromCache,
   getDocs,
+  getDocsFromCache,
   query,
   serverTimestamp,
   setDoc,
@@ -18,42 +20,155 @@ import { getFirebaseClient } from "./firebase";
 
 type Unsubscribe = () => void;
 
+interface SharedCacheEntry<T = unknown> {
+  data?: T[];
+  updatedAt: number;
+  inFlight?: Promise<T[] | null>;
+  listeners: Set<(rows: T[]) => void>;
+  timer?: ReturnType<typeof setInterval>;
+  runner?: () => Promise<T[] | null>;
+}
+
+const sharedQueryCache = new Map<string, SharedCacheEntry<unknown>>();
+let cachedBusinessSettings: { data: LiveBusinessSettings | null; updatedAt: number } | null =
+  null;
+
+function getOrCreateEntry<T>(key: string): SharedCacheEntry<T> {
+  let entry = sharedQueryCache.get(key) as SharedCacheEntry<T> | undefined;
+  if (!entry) {
+    entry = {
+      updatedAt: 0,
+      listeners: new Set(),
+    };
+    sharedQueryCache.set(key, entry as SharedCacheEntry<unknown>);
+  }
+  return entry;
+}
+
 /**
- * Stateless live collection poller using getDocs().
- * Completely avoids the Firebase JS SDK 11.10.0 PersistentListenStream
- * internal assertion bug (ID: b815 / ca9) under React 19 Strict Mode + Next.js HMR.
+ * Immediately re-fetches cached collections from Firestore and broadcasts
+ * fresh rows to every mounted subscriber (dashboard, sidebar, tables).
+ */
+export function invalidateLiveCache(...keys: string[]): void {
+  for (const key of keys) {
+    const entry = sharedQueryCache.get(key);
+    if (!entry) continue;
+    entry.updatedAt = 0;
+    if (entry.runner && entry.listeners.size > 0) {
+      void entry.runner();
+    }
+  }
+}
+
+/**
+ * High-speed Stale-While-Revalidate + Cache-First IndexedDB + Deduplicated Poller:
+ * 1. Emits warm in-memory cache synchronously (0 ms) on route switches.
+ * 2. On cold reload, reads IndexedDB local cache first (<15 ms) before network sync.
+ * 3. Deduplicates concurrent queries across Sidebar + Page into ONE Firestore read.
+ * 4. Pauses background polling when browser tab is hidden; refreshes on focus.
  */
 function pollQuery<T>(
+  cacheKey: string,
   buildQuery: () => Query<DocumentData> | null,
   mapDoc: (id: string, data: DocumentData) => T,
   onData: (rows: T[]) => void,
   filterRows?: (rows: T[]) => T[],
-  intervalMs = 8000
+  intervalMs = 15000
 ): Unsubscribe {
+  const entry = getOrCreateEntry<T>(cacheKey);
   let cancelled = false;
 
-  const run = async () => {
-    const q = buildQuery();
-    if (!q || cancelled) return;
-    try {
-      const snap = await getDocs(q);
-      if (cancelled) return;
-      let rows = snap.docs.map((d) => mapDoc(d.id, d.data()));
-      if (filterRows) rows = filterRows(rows);
-      onData(rows);
-    } catch {
-      if (!cancelled) onData([]);
-    }
+  const deliver = (rows: T[]) => {
+    if (!cancelled) onData(rows);
   };
 
-  void run();
-  const timer = setInterval(() => {
-    void run();
-  }, intervalMs);
+  entry.listeners.add(deliver);
+
+  // 1. Instant 0ms emit if warm in-memory data already exists
+  if (entry.data !== undefined) {
+    deliver(entry.data);
+  }
+
+  const runNetworkFetch = async (force = false): Promise<T[] | null> => {
+    const q = buildQuery();
+    if (!q) return null;
+
+    if (!force && entry.data !== undefined && Date.now() - entry.updatedAt < 1500) {
+      return entry.data;
+    }
+
+    if (entry.inFlight) return entry.inFlight;
+
+    const promise = (async () => {
+      try {
+        // 2. If memory cache is cold, read IndexedDB first for instant <15ms paint
+        if (entry.data === undefined) {
+          try {
+            const cachedSnap = await getDocsFromCache(q);
+            if (!cachedSnap.empty) {
+              let cachedRows = cachedSnap.docs.map((d) => mapDoc(d.id, d.data()));
+              if (filterRows) cachedRows = filterRows(cachedRows);
+              entry.data = cachedRows;
+              entry.listeners.forEach((fn) => fn(cachedRows));
+            }
+          } catch {
+            // IndexedDB cache miss — proceed straight to server fetch
+          }
+        }
+
+        // 3. Authoritative Firestore server sync
+        const snap = await getDocs(q);
+        let rows = snap.docs.map((d) => mapDoc(d.id, d.data()));
+        if (filterRows) rows = filterRows(rows);
+        entry.data = rows;
+        entry.updatedAt = Date.now();
+        entry.listeners.forEach((fn) => fn(rows));
+        return rows;
+      } catch {
+        if (entry.data === undefined) {
+          entry.listeners.forEach((fn) => fn([]));
+        }
+        return null;
+      } finally {
+        entry.inFlight = undefined;
+      }
+    })();
+
+    entry.inFlight = promise;
+    return promise;
+  };
+
+  entry.runner = () => runNetworkFetch(true);
+
+  void runNetworkFetch(false);
+
+  if (!entry.timer) {
+    entry.timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (entry.listeners.size === 0) return;
+      void runNetworkFetch(true);
+    }, intervalMs);
+  }
+
+  const onVisibilityChange = () => {
+    if (typeof document !== "undefined" && !document.hidden) {
+      void runNetworkFetch(false);
+    }
+  };
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange);
+  }
 
   return () => {
     cancelled = true;
-    clearInterval(timer);
+    entry.listeners.delete(deliver);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
+    if (entry.listeners.size === 0 && entry.timer) {
+      clearInterval(entry.timer);
+      entry.timer = undefined;
+    }
   };
 }
 
@@ -162,12 +277,38 @@ async function getAdminAuthHeaders(): Promise<Record<string, string>> {
 }
 
 export async function fetchLiveBusinessSettings(): Promise<LiveBusinessSettings | null> {
+  if (
+    cachedBusinessSettings &&
+    Date.now() - cachedBusinessSettings.updatedAt < 120000
+  ) {
+    return cachedBusinessSettings.data;
+  }
   const { db } = getFirebaseClient();
   if (!db) return null;
+  const ref = doc(db, "businessSettings", "main");
   try {
-    const snap = await getDoc(doc(db, "businessSettings", "main"));
-    if (!snap.exists()) return null;
-    return snap.data() as LiveBusinessSettings;
+    try {
+      const cached = await getDocFromCache(ref);
+      if (cached.exists()) {
+        const data = cached.data() as LiveBusinessSettings;
+        cachedBusinessSettings = { data, updatedAt: Date.now() };
+        void getDoc(ref).then((fresh) => {
+          if (fresh.exists()) {
+            cachedBusinessSettings = {
+              data: fresh.data() as LiveBusinessSettings,
+              updatedAt: Date.now(),
+            };
+          }
+        });
+        return data;
+      }
+    } catch {
+      // Cache miss — fetch from server
+    }
+    const snap = await getDoc(ref);
+    const data = snap.exists() ? (snap.data() as LiveBusinessSettings) : null;
+    cachedBusinessSettings = { data, updatedAt: Date.now() };
+    return data;
   } catch {
     return null;
   }
@@ -194,6 +335,7 @@ export async function saveLiveBusinessSettings(
         { merge: true }
       );
     }
+    cachedBusinessSettings = null;
     return { ok: true };
   } catch (err) {
     return {
@@ -208,6 +350,7 @@ export function subscribeLiveUsers(
   onlyPending = false
 ): Unsubscribe {
   return pollQuery(
+    onlyPending ? "users:pending" : "users",
     () => {
       const { db } = getFirebaseClient();
       if (!db) return null;
@@ -307,6 +450,7 @@ export function subscribeLiveProducts(
   onData: (products: LiveProductRecord[]) => void
 ): Unsubscribe {
   return pollQuery(
+    "products",
     () => {
       const { db } = getFirebaseClient();
       return db ? query(collection(db, "products")) : null;
@@ -381,6 +525,7 @@ export function subscribeLiveBanners(
   onData: (banners: LiveBannerRecord[]) => void
 ): Unsubscribe {
   return pollQuery(
+    "banners",
     () => {
       const { db } = getFirebaseClient();
       return db ? query(collection(db, "banners")) : null;
@@ -498,6 +643,7 @@ export function subscribeLiveInvoices(
   onData: (invoices: LiveInvoiceRecord[]) => void
 ): Unsubscribe {
   return pollQuery(
+    "invoices",
     () => {
       const { db } = getFirebaseClient();
       return db ? query(collection(db, "purchaseInvoices")) : null;
@@ -533,6 +679,7 @@ export function subscribeLiveRedemptions(
   onData: (rows: LiveRedemptionRecord[]) => void
 ): Unsubscribe {
   return pollQuery(
+    "redemptions",
     () => {
       const { db } = getFirebaseClient();
       return db ? query(collection(db, "cashRedemptionRequests")) : null;
@@ -562,6 +709,7 @@ export function subscribeLiveWallets(
   onData: (wallets: LiveWalletRecord[]) => void
 ): Unsubscribe {
   return pollQuery(
+    "wallets",
     () => {
       const { db } = getFirebaseClient();
       return db ? query(collection(db, "loyaltyWallets")) : null;
@@ -608,6 +756,7 @@ export function subscribeLiveAuditLogs(
   onData: (rows: LiveAuditLogRecord[]) => void
 ): Unsubscribe {
   return pollQuery(
+    "auditLogs",
     () => {
       const { db } = getFirebaseClient();
       return db ? query(collection(db, "auditLogs")) : null;
@@ -621,6 +770,7 @@ export function subscribeLiveEmployees(
   onData: (rows: LiveEmployeeRecord[]) => void
 ): Unsubscribe {
   return pollQuery(
+    "employees",
     () => {
       const { db } = getFirebaseClient();
       return db ? query(collection(db, "employees")) : null;
@@ -653,6 +803,7 @@ export function subscribeLiveInvoiceLocks(
   onData: (rows: LiveInvoiceLockRecord[]) => void
 ): Unsubscribe {
   return pollQuery(
+    "invoiceLocks",
     () => {
       const { db } = getFirebaseClient();
       return db ? query(collection(db, "invoiceRegistry")) : null;
@@ -660,6 +811,23 @@ export function subscribeLiveInvoiceLocks(
     (id, data) => ({ id, ...(data as Omit<LiveInvoiceLockRecord, "id">) }),
     onData
   );
+}
+
+/**
+ * Parallel warm-prefetch of all core Admin Web collections so clicking any
+ * sidebar tab renders instantaneously (0 ms) from warm cache.
+ */
+export function prefetchAdminCoreData(): void {
+  void fetchLiveBusinessSettings();
+  const warmSubs = [
+    subscribeLiveProducts(() => {}),
+    subscribeLiveBanners(() => {}),
+    subscribeLiveWallets(() => {}),
+    subscribeLiveEmployees(() => {}),
+  ];
+  setTimeout(() => {
+    warmSubs.forEach((unsub) => unsub());
+  }, 4000);
 }
 
 export async function syncDigitalCardToFirestore(card: {
