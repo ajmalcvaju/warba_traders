@@ -4,6 +4,7 @@ node_modules/
 out/
 dist/
 firebase/functions/lib/
+backend/functions/lib/
 build/
 .dart_tool/
 .pub-cache/

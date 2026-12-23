@@ -54,7 +54,7 @@ interface NavItem {
 interface NavGroup {
   section: string;
   items: NavItem[];
-}
+} 
 
 const NAV_GROUPS: NavGroup[] = [
   {
