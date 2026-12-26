@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { IdCard, Plus } from "lucide-react";
+import { ClipboardList, IdCard, Plus } from "lucide-react";
 import { Badge, Card, DevModeBanner, PageHeader } from "@/components/ui/primitives";
 import {
   subscribeLiveEmployees,
@@ -28,13 +28,22 @@ export default function AllEmployeesPage() {
         title="All WARBA TRADERS Employees"
         description="Live staff directory synced from Firestore /employees (strictly isolated from Plumber Privilege Cards)."
         actions={
-          <Link
-            href="/staff/employees/new"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B131E] hover:bg-[#961926] text-white px-4 py-2 text-xs font-semibold shadow-sm"
-          >
-            <Plus className="h-4 w-4" />
-            Add Employee
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/staff/activities"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-3.5 py-2 text-xs font-semibold shadow-xs"
+            >
+              <ClipboardList className="h-4 w-4 text-[#7B131E]" />
+              Log Activity
+            </Link>
+            <Link
+              href="/staff/employees/new"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B131E] hover:bg-[#961926] text-white px-4 py-2 text-xs font-semibold shadow-sm"
+            >
+              <Plus className="h-4 w-4" />
+              Add Employee
+            </Link>
+          </div>
         }
       />
 

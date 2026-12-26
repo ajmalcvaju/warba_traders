@@ -88,8 +88,11 @@ function mapPlumberToCard(
   u: LiveUserRecord,
   settings: LiveBusinessSettings | null
 ): StudioCardRecord {
+  const isMarketing = u.role === "marketing_staff";
   const shortCode = u.uid.slice(0, 6).toUpperCase();
-  const memberId = `WT-PLB-${shortCode}`;
+  const memberId = isMarketing
+    ? `WT-EMP-${shortCode}`
+    : `WT-PLB-${shortCode}`;
   let issuedOn = "Pending";
   let validTill = "10 yrs from approval";
   if (u.approvedAt?.seconds) {
@@ -111,11 +114,14 @@ function mapPlumberToCard(
 
   return {
     token: memberId,
-    cardType: "plumber_privilege",
+    cardType: isMarketing ? "employee_id" : "plumber_privilege",
     cardCode: memberId,
-    fullName: u.fullName || "WARBA Plumber",
-    designation: "Registered Plumber",
-    department: "Authorized Trade Member (Not an Employee)",
+    fullName:
+      u.fullName || (isMarketing ? "WARBA Employee" : "WARBA Plumber"),
+    designation: isMarketing ? "Employee" : "Registered Plumber",
+    department: isMarketing
+      ? "WARBA TRADERS Staff"
+      : "Authorized Trade Member (Not an Employee)",
     dateOfBirth: u.dateOfBirth?.trim() || "N/A",
     bloodGroup: u.bloodGroup?.trim() || "N/A",
     issuedOn,

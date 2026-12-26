@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Badge, Card, DevModeBanner, PageHeader } from "@/components/ui/primitives";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { SuccessModal } from "@/components/ui/success-modal";
 import { ImagePreviewModal } from "@/components/ui/image-preview-modal";
 import { uploadImageToCloudinary } from "@/lib/cloudinary-upload";
 import {
@@ -76,6 +77,9 @@ export default function AllUsersPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [deletingUid, setDeletingUid] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<LiveUserRecord | null>(null);
+  const [pendingApproveUser, setPendingApproveUser] =
+    useState<LiveUserRecord | null>(null);
+  const [approvingRole, setApprovingRole] = useState(false);
   const [viewingUser, setViewingUser] = useState<LiveUserRecord | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -85,6 +89,10 @@ export default function AllUsersPage() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [successPopup, setSuccessPopup] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
 
   useEffect(() => {
     const unsub = subscribeLiveUsers((rows) => {
@@ -180,23 +188,49 @@ export default function AllUsersPage() {
       return;
     }
     setModalOpen(false);
-    setNotice(
-      form.mode === "create"
-        ? `Registered ${form.fullName} live in Firebase Authentication & Firestore! They can sign in on the mobile app immediately.`
-        : `Updated ${form.fullName}'s profile${form.password ? " and reset password" : ""} in live Firebase.`
-    );
+    setSuccessPopup({
+      title:
+        form.mode === "create"
+          ? "User Added Successfully"
+          : "User Updated Successfully",
+      description:
+        form.mode === "create"
+          ? `Registered ${form.fullName} live in Firebase Authentication & Firestore! They can sign in on the mobile app immediately.`
+          : `Updated ${form.fullName}'s profile${form.password ? " and reset password" : ""} in live Firebase.`,
+    });
   };
 
   const handleStatusChange = async (
     u: LiveUserRecord,
-    next: "approved" | "suspended"
+    next: "approved" | "suspended",
+    approvedRole?: "plumber" | "marketing_staff"
   ) => {
-    const res = await updateUserStatusLive(u.uid, next);
-    setNotice(
-      res.ok
-        ? `${u.fullName} updated to ${next.toUpperCase()} in live Firestore.`
-        : `Error: ${res.error}`
-    );
+    const res = await updateUserStatusLive(u.uid, next, approvedRole);
+    if (res.ok) {
+      setSuccessPopup({
+        title: "User Status Updated Successfully",
+        description:
+          next === "approved"
+            ? `${u.fullName} approved as ${
+                approvedRole === "marketing_staff"
+                  ? "EMPLOYEE"
+                  : "REGISTERED PLUMBER"
+              } in live Firestore.`
+            : `${u.fullName} updated to ${next.toUpperCase()} in live Firestore.`,
+      });
+    } else {
+      setNotice(`Error: ${res.error}`);
+    }
+  };
+
+  const handleConfirmApproveRole = async (
+    role: "plumber" | "marketing_staff"
+  ) => {
+    if (!pendingApproveUser) return;
+    setApprovingRole(true);
+    await handleStatusChange(pendingApproveUser, "approved", role);
+    setApprovingRole(false);
+    setPendingApproveUser(null);
   };
 
   const confirmDeleteUser = async () => {
@@ -327,17 +361,28 @@ export default function AllUsersPage() {
                     </td>
                     <td className="px-5 py-3.5 text-slate-600">{u.experience || "—"}</td>
                     <td className="px-5 py-3.5">
-                      <Badge
-                        variant={
-                          u.status === "approved"
-                            ? "success"
-                            : u.status === "pending"
-                              ? "warning"
-                              : "danger"
-                        }
-                      >
-                        {u.status}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Badge
+                          variant={
+                            u.status === "approved"
+                              ? "success"
+                              : u.status === "pending"
+                                ? "warning"
+                                : "danger"
+                          }
+                        >
+                          {u.status}
+                        </Badge>
+                        <Badge
+                          variant={
+                            u.role === "marketing_staff" ? "info" : "neutral"
+                          }
+                        >
+                          {u.role === "marketing_staff"
+                            ? "Employee"
+                            : "Plumber"}
+                        </Badge>
+                      </div>
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
@@ -379,7 +424,7 @@ export default function AllUsersPage() {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => handleStatusChange(u, "approved")}
+                            onClick={() => setPendingApproveUser(u)}
                             className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
@@ -403,6 +448,71 @@ export default function AllUsersPage() {
             </table>
           </div>
         </Card>
+      )}
+
+      {/* Styled Choose Approval Role Modal */}
+      {pendingApproveUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[3px]"
+            onClick={() => !approvingRole && setPendingApproveUser(null)}
+          />
+          <div className="relative z-10 w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-slate-100">
+            <button
+              type="button"
+              disabled={approvingRole}
+              onClick={() => setPendingApproveUser(null)}
+              aria-label="Close modal"
+              className="absolute right-4 top-4 rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <h3 className="text-lg font-bold text-slate-900">
+              Approve {pendingApproveUser.fullName}
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">
+              Choose whether to approve{" "}
+              <span className="font-mono font-semibold text-slate-700">
+                {pendingApproveUser.mobile}
+              </span>{" "}
+              as a <strong>Registered Plumber</strong> or as an{" "}
+              <strong>Employee</strong>.
+            </p>
+
+            <div className="mt-5 grid grid-cols-1 gap-2.5">
+              <button
+                type="button"
+                disabled={approvingRole}
+                onClick={() => handleConfirmApproveRole("plumber")}
+                className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white py-3 px-4 text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-sm"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {approvingRole ? "Approving..." : "Approve as Registered Plumber"}
+              </button>
+              <button
+                type="button"
+                disabled={approvingRole}
+                onClick={() => handleConfirmApproveRole("marketing_staff")}
+                className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white py-3 px-4 text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-sm"
+              >
+                <Briefcase className="h-4 w-4" />
+                {approvingRole ? "Approving..." : "Approve as Employee"}
+              </button>
+              <button
+                type="button"
+                disabled={approvingRole}
+                onClick={() => setPendingApproveUser(null)}
+                className="w-full rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 py-2.5 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Styled Register / Edit Plumber Modal */}
@@ -805,6 +915,24 @@ export default function AllUsersPage() {
 
                 <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 space-y-2">
                   <div className="flex items-start gap-2">
+                    <PhoneCall className="h-3.5 w-3.5 text-[#7B131E] shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] text-slate-500">Contact Number</div>
+                      {u.mobile?.trim() ? (
+                        <a
+                          href={`tel:${u.mobile}`}
+                          className="font-mono font-bold text-slate-900 hover:text-[#7B131E] hover:underline mt-0.5 inline-block"
+                        >
+                          {u.mobile}
+                        </a>
+                      ) : (
+                        <div className="font-semibold text-slate-900 mt-0.5">
+                          Not provided
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2 pt-1.5 border-t border-slate-200/60">
                     <MapPin className="h-3.5 w-3.5 text-[#7B131E] shrink-0 mt-0.5" />
                     <div>
                       <div className="text-[11px] text-slate-500">Full Address</div>
@@ -890,6 +1018,13 @@ export default function AllUsersPage() {
         loading={Boolean(deletingUid)}
         onConfirm={confirmDeleteUser}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      <SuccessModal
+        open={successPopup !== null}
+        title={successPopup?.title ?? "Done Successfully"}
+        description={successPopup?.description ?? ""}
+        onClose={() => setSuccessPopup(null)}
       />
     </div>
   );

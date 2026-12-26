@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Badge, Card, DevModeBanner, PageHeader } from "@/components/ui/primitives";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { SuccessModal } from "@/components/ui/success-modal";
 import { ImagePreviewModal } from "@/components/ui/image-preview-modal";
 import { uploadImageToCloudinary } from "@/lib/cloudinary-upload";
 import {
@@ -23,8 +24,24 @@ import {
   subscribeLiveBanners,
   toggleLiveBanner,
   updateLiveBanner,
+  type BannerAudience,
   type LiveBannerRecord,
 } from "@/lib/firestore-live";
+
+const AUDIENCE_OPTIONS: { value: BannerAudience; label: string; hint: string }[] = [
+  { value: "plumber", label: "Plumber", hint: "Visible only to Plumbers" },
+  { value: "employee", label: "Employee", hint: "Visible only to Employees" },
+  { value: "all", label: "Both (All)", hint: "Visible to Plumbers & Employees" },
+];
+
+function getAudienceMeta(audience?: BannerAudience): {
+  label: string;
+  variant: "info" | "brand" | "gold";
+} {
+  if (audience === "employee") return { label: "Employees Only", variant: "brand" };
+  if (audience === "plumber") return { label: "Plumbers Only", variant: "info" };
+  return { label: "Plumbers & Employees", variant: "gold" };
+}
 
 export default function BannersPage() {
   const [banners, setBanners] = useState<LiveBannerRecord[]>([]);
@@ -34,6 +51,7 @@ export default function BannersPage() {
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [ctaLabel, setCtaLabel] = useState("Explore Offers");
+  const [audience, setAudience] = useState<BannerAudience>("plumber");
   const [imageUrl, setImageUrl] = useState("");
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [previewTitle, setPreviewTitle] = useState("Banner Image Preview");
@@ -42,6 +60,10 @@ export default function BannersPage() {
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(
     null
   );
+  const [successPopup, setSuccessPopup] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
 
   const [confirmTarget, setConfirmTarget] = useState<{
     type: "delete_banner" | "delete_image";
@@ -62,6 +84,7 @@ export default function BannersPage() {
     setTitle("");
     setSubtitle("");
     setCtaLabel("Explore Offers");
+    setAudience("plumber");
     setImageUrl("");
   };
 
@@ -70,6 +93,7 @@ export default function BannersPage() {
     setTitle(banner.title || "");
     setSubtitle(banner.subtitle || "");
     setCtaLabel(banner.ctaLabel || "Explore Offers");
+    setAudience(banner.audience ?? "all");
     setImageUrl(banner.imageUrl || "");
     setMsg(null);
   };
@@ -110,6 +134,7 @@ export default function BannersPage() {
         title: title.trim(),
         subtitle: subtitle.trim(),
         ctaLabel: ctaLabel.trim() || "Explore Offers",
+        audience,
         imageUrl: imageUrl.trim() ? imageUrl.trim() : null,
       });
       setSaving(false);
@@ -122,15 +147,16 @@ export default function BannersPage() {
                   title: title.trim(),
                   subtitle: subtitle.trim(),
                   ctaLabel: ctaLabel.trim() || "Explore Offers",
+                  audience,
                   imageUrl: imageUrl.trim() || undefined,
                 }
               : b
           )
         );
         resetForm();
-        setMsg({
-          tone: "success",
-          text: "Banner updated live in Firestore! Mobile Home carousel updates automatically.",
+        setSuccessPopup({
+          title: "Banner Updated Successfully",
+          description: `"${title.trim()}" has been updated in live Firestore. The mobile home carousel updates automatically.`,
         });
       } else {
         setMsg({ tone: "error", text: res.error || "Failed to update banner." });
@@ -142,6 +168,7 @@ export default function BannersPage() {
       title: title.trim(),
       subtitle: subtitle.trim(),
       ctaLabel: ctaLabel.trim() || "Explore Offers",
+      audience,
       imageUrl: imageUrl.trim() || undefined,
       active: true,
     });
@@ -154,6 +181,7 @@ export default function BannersPage() {
             title: title.trim(),
             subtitle: subtitle.trim(),
             ctaLabel: ctaLabel.trim() || "Explore Offers",
+            audience,
             imageUrl: imageUrl.trim() || undefined,
             active: true,
           },
@@ -161,9 +189,9 @@ export default function BannersPage() {
         ]);
       }
       resetForm();
-      setMsg({
-        tone: "success",
-        text: "Banner published live to Firestore! Mobile Home carousel updates automatically.",
+      setSuccessPopup({
+        title: "Banner Published Successfully",
+        description: `"${title.trim()}" is now live in Firestore and synced to the mobile app.`,
       });
     } else {
       setMsg({ tone: "error", text: res.error || "Failed to publish banner." });
@@ -294,6 +322,34 @@ export default function BannersPage() {
                 onChange={(e) => setCtaLabel(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-[#7B131E]"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Target Audience *
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {AUDIENCE_OPTIONS.map((opt) => {
+                  const selected = audience === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setAudience(opt.value)}
+                      className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition-all cursor-pointer text-center ${
+                        selected
+                          ? "bg-[#7B131E] text-white border-[#7B131E] shadow-xs"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {AUDIENCE_OPTIONS.find((o) => o.value === audience)?.hint}
+              </p>
             </div>
 
             <div className="space-y-2.5">
@@ -453,6 +509,9 @@ export default function BannersPage() {
                             <Badge variant={b.active ? "success" : "neutral"}>
                               {b.active ? "Active on Mobile" : "Hidden"}
                             </Badge>
+                            <Badge variant={getAudienceMeta(b.audience).variant}>
+                              {getAudienceMeta(b.audience).label}
+                            </Badge>
                             <span className="text-[11px] font-semibold text-[#7B131E]">
                               CTA: {b.ctaLabel}
                             </span>
@@ -533,6 +592,13 @@ export default function BannersPage() {
         loading={confirmBusy}
         onConfirm={handleConfirmAction}
         onCancel={() => setConfirmTarget(null)}
+      />
+
+      <SuccessModal
+        open={successPopup !== null}
+        title={successPopup?.title ?? "Done Successfully"}
+        description={successPopup?.description ?? ""}
+        onClose={() => setSuccessPopup(null)}
       />
     </div>
   );

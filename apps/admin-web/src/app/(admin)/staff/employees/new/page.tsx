@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Card, DevModeBanner, PageHeader } from "@/components/ui/primitives";
 import { ImagePreviewModal } from "@/components/ui/image-preview-modal";
+import { SuccessModal } from "@/components/ui/success-modal";
 import { VerticalWarbaCard } from "@/components/vertical-warba-card";
 import {
   type DigitalCardData,
@@ -83,6 +84,10 @@ export default function AddEmployeePage() {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedCard, setSavedCard] = useState<DigitalCardData | null>(null);
+  const [successPopup, setSuccessPopup] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
 
   useEffect(() => {
     const now = new Date();
@@ -245,6 +250,10 @@ export default function AddEmployeePage() {
       );
     }
     setSavedCard(previewCard);
+    setSuccessPopup({
+      title: "Employee Added Successfully",
+      description: `${cleanName} (${cleanCode}) has been saved to Firestore and their Digital ID Card & QR verification link are now active.`,
+    });
   };
 
   const handleResetForAnother = () => {
@@ -593,6 +602,13 @@ export default function AddEmployeePage() {
           </div>
         </Card>
       </div>
+
+      <SuccessModal
+        open={successPopup !== null}
+        title={successPopup?.title ?? "Done Successfully"}
+        description={successPopup?.description ?? ""}
+        onClose={() => setSuccessPopup(null)}
+      />
     </div>
   );
 }

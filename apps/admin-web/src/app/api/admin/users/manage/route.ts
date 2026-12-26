@@ -67,12 +67,31 @@ export async function POST(req: Request) {
       });
 
       const status = body.status || "approved";
+      const settingsSnap = await db.collection("businessSettings").doc("main").get();
+      const settingsData = settingsSnap.exists ? settingsSnap.data() : undefined;
+      const welcomeEnabled = Boolean(settingsData?.plumberWelcomeBonusEnabled);
+      const welcomeRupees = Math.max(
+        0,
+        Math.round(Number(settingsData?.plumberWelcomeBonusRupees ?? 100))
+      );
+      const welcomePaise = welcomeEnabled && welcomeRupees > 0 ? welcomeRupees * 100 : 0;
+      const creditWelcomeNow = status === "approved" && welcomePaise > 0;
+
       const profile = {
         uid: created.uid,
         fullName,
         mobile: formattedMobile,
         role: "plumber",
         status,
+        welcomeBonusEligible: welcomeEnabled,
+        welcomeBonusAmountRupees: welcomeRupees,
+        ...(creditWelcomeNow
+          ? {
+              welcomeBonusCredited: true,
+              welcomeBonusPaise: welcomePaise,
+              welcomeBonusCreditedAt: admin.firestore.FieldValue.serverTimestamp(),
+            }
+          : {}),
         address: {
           street: String(body.street || "").trim(),
           city: String(body.city || "Calicut").trim(),
@@ -93,6 +112,37 @@ export async function POST(req: Request) {
 
       await db.collection("users").doc(created.uid).set(profile);
       const memberId = `WT-PLB-${created.uid.slice(0, 6).toUpperCase()}`;
+
+      if (creditWelcomeNow) {
+        await db.collection("loyaltyWallets").doc(created.uid).set(
+          {
+            userId: created.uid,
+            availablePaise: welcomePaise,
+            lifetimePaise: welcomePaise,
+            pendingPaise: 0,
+            reservedPaise: 0,
+            redeemedPaise: 0,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+        await db.collection("loyaltyTransactions").add({
+          userId: created.uid,
+          type: "welcome_bonus_credit",
+          rewardPaise: welcomePaise,
+          title: "New Plumber Welcome Bonus",
+          subtitle: `Registration welcome bonus (${welcomeRupees} loyalty points)`,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        await db.collection("notifications").add({
+          userId: created.uid,
+          title: `Welcome to WARBA TRADERS · ₹${welcomeRupees} Bonus Credited!`,
+          body: `Your Registered Plumber account (${memberId}) is active and ₹${welcomeRupees} (${welcomeRupees} loyalty points) Welcome Bonus has been credited to your wallet.`,
+          type: "account_approved",
+          read: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      }
       const now = new Date();
       const valid10 = new Date(now.getFullYear() + 10, now.getMonth(), now.getDate())
         .toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });

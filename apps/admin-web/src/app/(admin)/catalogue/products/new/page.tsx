@@ -1,20 +1,29 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MessageCircle, Package, Plus, Trash2, CheckCircle2, Upload, Eye, X, Star } from "lucide-react";
 import { Badge, Card, DevModeBanner, PageHeader } from "@/components/ui/primitives";
 import { ImagePreviewModal } from "@/components/ui/image-preview-modal";
+import { SuccessModal } from "@/components/ui/success-modal";
 import { uploadImageToCloudinary } from "@/lib/cloudinary-upload";
-import { createLiveProduct } from "@/lib/firestore-live";
+import {
+  createLiveProduct,
+  fetchLiveProductById,
+  updateLiveProduct,
+} from "@/lib/firestore-live";
 
 export default function AddEditProductPage() {
   const router = useRouter();
+  const [editId, setEditId] = useState<string | null>(null);
+  const [loadingExisting, setLoadingExisting] = useState(false);
   const [name, setName] = useState("");
   const [sku, setSku] = useState("");
   const [category, setCategory] = useState("Plumbing & Pipes");
   const [brand, setBrand] = useState("");
   const [price, setPrice] = useState("");
+  const [inStock, setInStock] = useState(true);
+  const [rewardRatePercent, setRewardRatePercent] = useState<number>(1);
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [uploadingImg, setUploadingImg] = useState(false);
@@ -23,6 +32,53 @@ export default function AddEditProductPage() {
     { key: "Size / Spec", value: "" },
   ]);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [successPopup, setSuccessPopup] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("edit");
+    if (!id) return;
+    setEditId(id);
+    setLoadingExisting(true);
+    fetchLiveProductById(id).then((prod) => {
+      setLoadingExisting(false);
+      if (!prod) {
+        setSavedMsg("Could not find the product to edit.");
+        return;
+      }
+      setName(prod.name || "");
+      setSku(prod.sku || "");
+      setCategory(prod.category || "Plumbing & Pipes");
+      setBrand(prod.brand || "");
+      const formattedPrice =
+        prod.unit && prod.unit !== "Piece"
+          ? `${prod.price}/${prod.unit}`
+          : String(prod.price ?? "");
+      setPrice(formattedPrice);
+      setInStock(prod.inStock !== false);
+      setRewardRatePercent(
+        typeof prod.rewardRatePercent === "number" ? prod.rewardRatePercent : 1
+      );
+      const imgs: string[] = [];
+      if (Array.isArray(prod.imageUrls)) {
+        for (const u of prod.imageUrls) {
+          if (u && !imgs.includes(u)) imgs.push(u);
+        }
+      }
+      if (prod.imageUrl && !imgs.includes(prod.imageUrl)) {
+        imgs.unshift(prod.imageUrl);
+      }
+      setImageUrls(imgs);
+      const specEntries = Object.entries(prod.specs ?? {});
+      if (specEntries.length > 0) {
+        setSpecs(specEntries.map(([key, value]) => ({ key, value })));
+      }
+    });
+  }, []);
 
   const imageUrl = imageUrls[0] ?? "";
 
@@ -85,7 +141,7 @@ export default function AddEditProductPage() {
     const numericPrice = Number.parseFloat(price.replace(/[^0-9.]/g, "")) || 0;
     const unitMatch = price.match(/\/\s*([A-Za-z]+)/);
     const parsedUnit = unitMatch ? unitMatch[1] : "Piece";
-    const res = await createLiveProduct({
+    const payload = {
       name: name.trim(),
       sku: sku.trim() || `WT-${Date.now().toString().slice(-5)}`,
       category,
@@ -96,13 +152,25 @@ export default function AddEditProductPage() {
       imageUrl: imageUrl || undefined,
       imageUrls: imageUrls.length > 0 ? imageUrls : undefined,
       published,
+      inStock,
+      rewardRatePercent,
       specs: specMap,
-    });
+    };
+    const res = editId
+      ? await updateLiveProduct(editId, payload)
+      : await createLiveProduct(payload);
     setSaving(false);
     if (res.ok) {
-      router.push("/catalogue/products");
+      setSuccessPopup({
+        title: editId
+          ? "Product Updated Successfully"
+          : "Product Added Successfully",
+        description: editId
+          ? `"${payload.name}" has been updated in live Firestore and synced to the mobile app.`
+          : `"${payload.name}" has been published to live Firestore and is now visible in the catalogue.`,
+      });
     } else {
-      setSavedMsg(`Error: ${res.error ?? "Sign in as Super Admin to publish products."}`);
+      setSavedMsg(`Error: ${res.error ?? "Sign in as Super Admin to save products."}`);
     }
   };
 
@@ -114,8 +182,12 @@ export default function AddEditProductPage() {
     <div>
       <DevModeBanner />
       <PageHeader
-        title="Add / Edit Product"
-        description="Configure dynamic category specifications and preview the live mobile enquiry card."
+        title={editId ? "Edit Product" : "Add New Product"}
+        description={
+          loadingExisting
+            ? "Loading product details from Firestore..."
+            : "Configure dynamic category specifications, stock availability, and preview the live mobile enquiry card."
+        }
       />
 
       {savedMsg && (
@@ -147,7 +219,7 @@ export default function AddEditProductPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                SKU Code
+                Barcode
               </label>
               <input
                 value={sku}
@@ -195,6 +267,68 @@ export default function AddEditProductPage() {
                 onChange={(e) => setPrice(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-mono text-slate-900 outline-none focus:border-[#7B131E]"
               />
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3">
+            <div>
+              <div className="text-xs font-bold text-slate-800">
+                Stock Availability
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Mark as Out of Stock to display an Out of Stock badge on the mobile app.
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setInStock(true)}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold border transition-colors ${
+                  inStock
+                    ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                In Stock
+              </button>
+              <button
+                type="button"
+                onClick={() => setInStock(false)}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold border transition-colors ${
+                  !inStock
+                    ? "bg-rose-600 text-white border-rose-600 shadow-xs"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                Out of Stock
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/50 px-4 py-3">
+            <div>
+              <div className="text-xs font-bold text-slate-800">
+                Plumber Loyalty Tier
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Standard products earn 1%; selected special products earn 0.5% (Admin decides final reward on mixed bills).
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {[1, 0.5].map((rate) => (
+                <button
+                  key={rate}
+                  type="button"
+                  onClick={() => setRewardRatePercent(rate)}
+                  className={`rounded-xl px-3.5 py-1.5 text-xs font-bold border transition-colors ${
+                    rewardRatePercent === rate
+                      ? "bg-[#7B131E] text-white border-[#7B131E] shadow-xs"
+                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  {rate}% Reward
+                </button>
+              ))}
             </div>
           </div>
 
@@ -351,7 +485,13 @@ export default function AddEditProductPage() {
               onClick={() => handleSaveProduct(true)}
               className="rounded-xl bg-[#7B131E] hover:bg-[#961926] text-white px-5 py-2.5 text-xs font-semibold shadow-sm"
             >
-              {saving ? "Publishing..." : "Publish to Mobile App"}
+              {saving
+                ? editId
+                  ? "Saving Changes..."
+                  : "Publishing..."
+                : editId
+                  ? "Save Product Changes"
+                  : "Publish to Mobile App"}
             </button>
           </div>
         </Card>
@@ -367,6 +507,15 @@ export default function AddEditProductPage() {
 
           <div className="mx-auto w-full max-w-[300px] rounded-3xl border border-slate-200 bg-white p-3.5 shadow-lg shadow-slate-200/60">
             <div className="h-44 rounded-2xl bg-gradient-to-br from-slate-100 to-cyan-50/70 flex flex-col items-center justify-center relative border border-slate-200/60 overflow-hidden">
+              <span
+                className={`absolute top-2.5 right-2.5 z-10 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                  inStock
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : "bg-rose-50 text-rose-700 border-rose-200"
+                }`}
+              >
+                {inStock ? "In Stock" : "Out of Stock"}
+              </span>
               {imageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={imageUrl} alt={name || "Product"} className="h-full w-full object-contain bg-white p-2" />
@@ -397,7 +546,7 @@ export default function AddEditProductPage() {
                   ₹{price || "0.00"}
                 </span>
                 <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                  +₹{((Number.parseFloat(price.replace(/[^0-9.]/g, "")) || 0) * 0.01).toFixed(2)} reward
+                  +₹{((Number.parseFloat(price.replace(/[^0-9.]/g, "")) || 0) * (rewardRatePercent / 100)).toFixed(2)} ({rewardRatePercent}%)
                 </span>
               </div>
 
@@ -421,6 +570,29 @@ export default function AddEditProductPage() {
           </div>
         </Card>
       </div>
+
+      <SuccessModal
+        open={successPopup !== null}
+        title={successPopup?.title ?? "Done Successfully"}
+        description={successPopup?.description ?? ""}
+        buttonLabel="Go to Product List"
+        secondaryLabel={editId ? undefined : "Add Another Product"}
+        onSecondary={
+          editId
+            ? undefined
+            : () => {
+                setSuccessPopup(null);
+                setName("");
+                setSku("");
+                setPrice("");
+                setImageUrls([]);
+              }
+        }
+        onClose={() => {
+          setSuccessPopup(null);
+          router.push("/catalogue/products");
+        }}
+      />
     </div>
   );
 }

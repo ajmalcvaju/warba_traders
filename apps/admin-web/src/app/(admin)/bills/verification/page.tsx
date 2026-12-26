@@ -14,13 +14,16 @@ import { ImagePreviewModal } from "@/components/ui/image-preview-modal";
 import {
   invalidateLiveCache,
   subscribeLiveInvoices,
+  subscribeLiveUsers,
   verifyInvoiceServerSide,
   type LiveInvoiceRecord,
+  type LiveUserRecord,
 } from "@/lib/firestore-live";
 import { formatINR } from "@/lib/utils";
 
 export default function InvoiceVerificationPage() {
   const [invoices, setInvoices] = useState<LiveInvoiceRecord[]>([]);
+  const [users, setUsers] = useState<LiveUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<
     "all" | "pending_review" | "approved" | "rejected"
@@ -30,6 +33,8 @@ export default function InvoiceVerificationPage() {
   const [billDate, setBillDate] = useState("");
   const [salesman, setSalesman] = useState("");
   const [billAmountRupees, setBillAmountRupees] = useState("0.00");
+  const [rewardRatePercent, setRewardRatePercent] = useState<number>(1);
+  const [customRewardRupees, setCustomRewardRupees] = useState<string>("");
   const [manualVerified, setManualVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState<"approve" | "reject" | null>(null);
@@ -50,7 +55,11 @@ export default function InvoiceVerificationPage() {
         setSelectedId((prev) => (rows.some((r) => r.id === prev) ? prev : first.id));
       }
     });
-    return () => unsub();
+    const unsubUsers = subscribeLiveUsers((rows) => setUsers(rows));
+    return () => {
+      unsub();
+      unsubUsers();
+    };
   }, []);
 
   const pendingCount = invoices.filter((i) => i.status === "pending_review").length;
@@ -70,18 +79,36 @@ export default function InvoiceVerificationPage() {
     filteredInvoices[0] ??
     null;
 
+  const selectedUser = selected
+    ? users.find((u) => u.uid === selected.userId)
+    : undefined;
+  const isSalesStaff = selectedUser?.role === "marketing_staff";
+
   useEffect(() => {
     if (!selected) return;
     setBillNo(selected.billNumber || "");
     setBillDate(selected.billDate || "");
     setSalesman(selected.salesman || "");
     setBillAmountRupees(((selected.billAmountPaise || 0) / 100).toFixed(2));
+    const defaultRate = isSalesStaff ? 0.25 : 1;
+    setRewardRatePercent(defaultRate);
+    setCustomRewardRupees("");
     setManualVerified(false);
-  }, [selected?.id]);
+  }, [selected?.id, isSalesStaff]);
 
   const parsedRupees = Number(billAmountRupees.replace(/,/g, "")) || 0;
   const eligiblePaise = Math.max(0, Math.round(parsedRupees * 100));
-  const rewardPaise = Math.floor((eligiblePaise * 100) / 10000);
+  const autoRewardPaise = Math.floor(
+    (eligiblePaise * Math.round(rewardRatePercent * 100)) / 10000
+  );
+  const hasCustomReward = customRewardRupees.trim() !== "";
+  const parsedCustomRewardPaise = Math.max(
+    0,
+    Math.round((Number(customRewardRupees.replace(/,/g, "")) || 0) * 100)
+  );
+  const rewardPaise = hasCustomReward
+    ? parsedCustomRewardPaise
+    : autoRewardPaise;
 
   const handleDecision = async (decision: "approve" | "reject") => {
     if (!selected) return;
@@ -92,6 +119,8 @@ export default function InvoiceVerificationPage() {
       billNumber: billNo.trim(),
       billDate: billDate.trim(),
       billAmountPaise: eligiblePaise,
+      rewardPaise,
+      rewardRatePercent: hasCustomReward ? undefined : rewardRatePercent,
     });
     setBusy(false);
     setConfirmAction(null);
@@ -103,7 +132,7 @@ export default function InvoiceVerificationPage() {
           ? {
               tone: "success",
               title: "Bill Approved & Reward Credited!",
-              message: `ESTIMATE #${billNo} has been verified and ${formatINR(res.rewardPaise ?? rewardPaise)} (1% reward) was credited atomically to ${selected.userName}'s loyalty wallet.`,
+              message: `ESTIMATE #${billNo} has been verified and ${formatINR(res.rewardPaise ?? rewardPaise)} (${hasCustomReward ? "admin-decided" : `${rewardRatePercent}%`} reward) was credited atomically to ${selected.userName}'s loyalty wallet.`,
             }
           : {
               tone: "danger",
@@ -248,11 +277,20 @@ export default function InvoiceVerificationPage() {
 
         {/* Right Verification & Atomic Credit Panel */}
         <Card className="lg:col-span-7 p-6">
-          <h2 className="text-base font-bold text-slate-900">
-            {selected
-              ? `Verify ESTIMATE #${selected.billNumber} · ${selected.userName}`
-              : "ESTIMATE Verification Controls"}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-slate-900">
+              {selected
+                ? `Verify ESTIMATE #${selected.billNumber} · ${selected.userName}`
+                : "ESTIMATE Verification Controls"}
+            </h2>
+            {selected && (
+              <Badge variant={isSalesStaff ? "info" : "brand"}>
+                {isSalesStaff
+                  ? "Employee (Default 0.25%)"
+                  : "Registered Plumber (Default 1%)"}
+              </Badge>
+            )}
+          </div>
           <p className="text-xs text-slate-500 mt-0.5">
             {selected
               ? `Mobile: ${selected.userMobile || "—"} · Status: ${selected.status} · ${selected.pageImages?.length ?? 0} page(s) attached`
@@ -360,17 +398,73 @@ export default function InvoiceVerificationPage() {
             </div>
           </div>
 
-          <div className="mt-5 rounded-2xl bg-[#FEF8EC] border border-amber-200 p-4 flex items-center justify-between">
-            <div>
-              <div className="text-xs font-bold text-amber-950">
-                Authoritative 1% Loyalty Reward (Post-Discount)
+          <div className="mt-5 rounded-2xl bg-[#FEF8EC] border border-amber-200 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold text-amber-950">
+                  Admin-Decided Loyalty Reward (Post-Discount)
+                </div>
+                <div className="text-[11px] text-amber-800 mt-0.5">
+                  Pick a rate preset (0.25% employee · 0.5% special · 1% plumber) or enter an exact ₹ amount for mixed 1% + 0.5% bills.
+                </div>
               </div>
-              <div className="text-[11px] text-amber-800 mt-0.5">
-                Calculated server-side in integer paise with duplicate Bill No lock.
+              <div className="text-xl font-extrabold text-[#7B131E] tabular-nums">
+                +{formatINR(rewardPaise)}
               </div>
             </div>
-            <div className="text-xl font-extrabold text-[#7B131E] tabular-nums">
-              +{formatINR(rewardPaise)}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[0.25, 0.5, 1, 1.5, 2].map((rate) => {
+                const active = !hasCustomReward && rewardRatePercent === rate;
+                return (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => {
+                      setRewardRatePercent(rate);
+                      setCustomRewardRupees("");
+                    }}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold border transition-colors ${
+                      active
+                        ? "bg-[#7B131E] text-white border-[#7B131E]"
+                        : "bg-white text-amber-950 border-amber-300 hover:bg-amber-100/70"
+                    }`}
+                  >
+                    {rate}%
+                    {rate === 0.25
+                      ? " (Employee)"
+                      : rate === 0.5
+                        ? " (Special)"
+                        : rate === 1
+                          ? " (Plumber)"
+                          : ""}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <label className="text-[11px] font-bold text-amber-950 shrink-0">
+                Or Custom Final Reward (₹):
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={customRewardRupees}
+                onChange={(e) => setCustomRewardRupees(e.target.value)}
+                placeholder={`Auto (${(autoRewardPaise / 100).toFixed(2)})`}
+                className="w-40 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold tabular-nums text-slate-900 outline-none focus:border-[#7B131E]"
+              />
+              {hasCustomReward && (
+                <button
+                  type="button"
+                  onClick={() => setCustomRewardRupees("")}
+                  className="text-[11px] font-semibold text-[#7B131E] hover:underline"
+                >
+                  Use {rewardRatePercent}% auto
+                </button>
+              )}
             </div>
           </div>
 

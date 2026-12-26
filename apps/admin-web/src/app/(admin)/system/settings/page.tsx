@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Save } from "lucide-react";
-import { Card, DevModeBanner, PageHeader } from "@/components/ui/primitives";
+import { AlertTriangle, CheckCircle2, Gift, Save } from "lucide-react";
+import { Badge, Card, DevModeBanner, PageHeader } from "@/components/ui/primitives";
+import { SuccessModal } from "@/components/ui/success-modal";
 import { OFFICIAL_STORE } from "@/lib/dev-fixtures";
 import {
   fetchLiveBusinessSettings,
   saveLiveBusinessSettings,
+  type WelcomeBonusHistoryEntry,
 } from "@/lib/firestore-live";
 
 export default function SettingsPage() {
@@ -19,6 +21,15 @@ export default function SettingsPage() {
   const [verifyBaseUrl, setVerifyBaseUrl] = useState<string>(
     process.env.NEXT_PUBLIC_VERIFY_BASE_URL || "https://verify.warbatraders.in"
   );
+  const [welcomeBonusEnabled, setWelcomeBonusEnabled] = useState<boolean>(false);
+  const [welcomeBonusRupees, setWelcomeBonusRupees] = useState<string>("100");
+  const [welcomeBonusHistory, setWelcomeBonusHistory] = useState<
+    WelcomeBonusHistoryEntry[]
+  >([]);
+  const [initialWelcomeBonus, setInitialWelcomeBonus] = useState<{
+    enabled: boolean;
+    amount: number;
+  }>({ enabled: false, amount: 100 });
 
   useEffect(() => {
     fetchLiveBusinessSettings().then((data) => {
@@ -28,20 +39,50 @@ export default function SettingsPage() {
       if (data.idCardAddress) setIdCardAddress(data.idCardAddress);
       if (data.gstin) setGstin(data.gstin);
       if (data.verifyBaseUrl) setVerifyBaseUrl(data.verifyBaseUrl);
+      const enabled = Boolean(data.plumberWelcomeBonusEnabled);
+      const amount =
+        typeof data.plumberWelcomeBonusRupees === "number" &&
+        data.plumberWelcomeBonusRupees >= 0
+          ? data.plumberWelcomeBonusRupees
+          : 100;
+      setWelcomeBonusEnabled(enabled);
+      setWelcomeBonusRupees(String(amount));
+      setInitialWelcomeBonus({ enabled, amount });
+      if (Array.isArray(data.plumberWelcomeBonusHistory)) {
+        setWelcomeBonusHistory(data.plumberWelcomeBonusHistory);
+      }
     });
   }, []);
 
   const handleSave = async () => {
     setSaveError(null);
     setSaved(false);
+    const parsedBonus = Math.max(0, Math.round(Number(welcomeBonusRupees || 0)));
+    const nextHistory = [...welcomeBonusHistory];
+    if (
+      nextHistory.length === 0 ||
+      initialWelcomeBonus.enabled !== welcomeBonusEnabled ||
+      initialWelcomeBonus.amount !== parsedBonus
+    ) {
+      nextHistory.push({
+        enabled: welcomeBonusEnabled,
+        amountRupees: parsedBonus,
+        changedAtMs: Date.now(),
+      });
+    }
     const res = await saveLiveBusinessSettings({
       storeName,
       storeAddress,
       idCardAddress,
       gstin,
       verifyBaseUrl: verifyBaseUrl.trim().replace(/\/$/, ""),
+      plumberWelcomeBonusEnabled: welcomeBonusEnabled,
+      plumberWelcomeBonusRupees: parsedBonus,
+      plumberWelcomeBonusHistory: nextHistory,
     });
     if (res.ok) {
+      setWelcomeBonusHistory(nextHistory);
+      setInitialWelcomeBonus({ enabled: welcomeBonusEnabled, amount: parsedBonus });
       setSaved(true);
     } else {
       setSaveError(res.error ?? "Sign in as Super Admin to save live settings.");
@@ -212,6 +253,65 @@ export default function SettingsPage() {
             </div>
           </div>
 
+          {/* New Plumber Welcome Bonus Toggle */}
+          <div className="mt-4 rounded-2xl border border-slate-200 bg-gradient-to-br from-emerald-50/60 via-white to-white p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
+                  <Gift className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-slate-900">
+                      New Plumber Welcome Bonus
+                    </span>
+                    <Badge variant={welcomeBonusEnabled ? "success" : "neutral"}>
+                      {welcomeBonusEnabled ? "Enabled" : "Disabled"}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                    Award loyalty points to newly registered <strong>Plumbers only</strong> (never Employees).
+                    Only plumbers who register while this option is <strong>Enabled</strong> are eligible upon approval.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={welcomeBonusEnabled}
+                onClick={() => setWelcomeBonusEnabled((v) => !v)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                  welcomeBonusEnabled ? "bg-emerald-600" : "bg-slate-300"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    welcomeBonusEnabled ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <label className="text-xs font-semibold text-slate-700">
+                Welcome Loyalty Points (₹)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={welcomeBonusRupees}
+                  onChange={(e) => setWelcomeBonusRupees(e.target.value)}
+                  disabled={!welcomeBonusEnabled}
+                  className="w-28 rounded-xl border border-slate-200 bg-white disabled:bg-slate-100 disabled:text-slate-400 px-3 py-1.5 text-right font-mono text-xs font-bold text-emerald-700 outline-none focus:border-[#7B131E]"
+                />
+                <span className="text-[11px] font-semibold text-slate-500">pts</span>
+              </div>
+            </div>
+          </div>
+
           <div className="mt-5 rounded-2xl bg-slate-50 border border-slate-200/70 p-4 space-y-3">
             {[
               "Require Manual Admin Verification for ESTIMATE Bills",
@@ -246,6 +346,13 @@ export default function SettingsPage() {
           </div>
         </Card>
       </div>
+
+      <SuccessModal
+        open={saved}
+        title="Settings Updated Successfully"
+        description="Business profile, ID card branding, and verification settings have been saved to live Firestore."
+        onClose={() => setSaved(false)}
+      />
     </div>
   );
 }

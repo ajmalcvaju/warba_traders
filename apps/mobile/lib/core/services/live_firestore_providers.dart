@@ -14,10 +14,53 @@ final liveAuthUserProvider = StreamProvider<User?>((ref) {
 String? _watchUid(Ref ref) =>
     ref.watch(liveAuthUserProvider).valueOrNull?.uid ?? _currentUid;
 
+class LivePlumberWork {
+  final String id;
+  final String title;
+  final String category;
+  final String location;
+  final String completedDate;
+  final String description;
+  final String photoUrl;
+
+  const LivePlumberWork({
+    required this.id,
+    required this.title,
+    required this.category,
+    this.location = '',
+    this.completedDate = '',
+    this.description = '',
+    this.photoUrl = '',
+  });
+
+  factory LivePlumberWork.fromMap(Map<String, dynamic> d) {
+    return LivePlumberWork(
+      id: (d['id'] as String?) ?? '',
+      title: (d['title'] as String?) ?? 'Plumbing Work',
+      category: (d['category'] as String?) ?? 'Plumbing & Pipes',
+      location: (d['location'] as String?) ?? '',
+      completedDate: (d['completedDate'] as String?) ?? '',
+      description: (d['description'] as String?) ?? '',
+      photoUrl: (d['photoUrl'] as String?) ?? '',
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'title': title,
+        'category': category,
+        'location': location,
+        'completedDate': completedDate,
+        'description': description,
+        'photoUrl': photoUrl,
+      };
+}
+
 class LiveUserProfile {
   final String uid;
   final String fullName;
   final String mobile;
+  final String role;
   final String status;
   final String experience;
   final String street;
@@ -30,6 +73,9 @@ class LiveUserProfile {
   final DateTime? approvedAt;
   final String payoutPlatform;
   final String payoutMobile;
+  final List<LivePlumberWork> works;
+
+  bool get isMarketingStaff => role == 'marketing_staff';
 
   bool get hasPayoutMethod =>
       payoutPlatform.trim().isNotEmpty && payoutMobile.trim().isNotEmpty;
@@ -38,6 +84,7 @@ class LiveUserProfile {
     required this.uid,
     required this.fullName,
     required this.mobile,
+    this.role = 'plumber',
     required this.status,
     required this.experience,
     this.street = '',
@@ -50,6 +97,7 @@ class LiveUserProfile {
     this.approvedAt,
     this.payoutPlatform = '',
     this.payoutMobile = '',
+    this.works = const [],
   });
 
   factory LiveUserProfile.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -62,10 +110,22 @@ class LiveUserProfile {
     } else if (d['updatedAt'] is Timestamp && d['status'] == 'approved') {
       parsedApproved = (d['updatedAt'] as Timestamp).toDate();
     }
+    final rawWorks = d['works'];
+    final parsedWorks = <LivePlumberWork>[];
+    if (rawWorks is List) {
+      for (final item in rawWorks) {
+        if (item is Map) {
+          parsedWorks.add(
+            LivePlumberWork.fromMap(Map<String, dynamic>.from(item)),
+          );
+        }
+      }
+    }
     return LiveUserProfile(
       uid: doc.id,
       fullName: (d['fullName'] as String?) ?? 'WARBA Plumber',
       mobile: (d['mobile'] as String?) ?? '',
+      role: (d['role'] as String?) ?? 'plumber',
       status: (d['status'] as String?) ?? 'pending',
       experience: (d['experience'] as String?) ?? '',
       street: (addr['street'] as String?) ?? '',
@@ -78,6 +138,7 @@ class LiveUserProfile {
       approvedAt: parsedApproved,
       payoutPlatform: (d['payoutPlatform'] as String?) ?? '',
       payoutMobile: (d['payoutMobile'] as String?) ?? '',
+      works: parsedWorks,
     );
   }
 }
@@ -119,6 +180,7 @@ class LiveProductItem {
   final String unit;
   final String? imageUrl;
   final List<String> imageUrls;
+  final bool inStock;
   final Map<String, String> specs;
 
   const LiveProductItem({
@@ -131,6 +193,7 @@ class LiveProductItem {
     required this.unit,
     this.imageUrl,
     this.imageUrls = const [],
+    this.inStock = true,
     this.specs = const {},
   });
 
@@ -157,6 +220,7 @@ class LiveProductItem {
       unit: (d['unit'] as String?) ?? 'Piece',
       imageUrl: combined.isNotEmpty ? combined.first : null,
       imageUrls: combined,
+      inStock: d['inStock'] != false,
       specs: rawSpecs.map((k, v) => MapEntry(k, v.toString())),
     );
   }
@@ -168,6 +232,7 @@ class LiveBannerItem {
   final String subtitle;
   final String ctaLabel;
   final String? imageUrl;
+  final String audience; // 'all' | 'plumber' | 'employee'
 
   const LiveBannerItem({
     required this.id,
@@ -175,16 +240,21 @@ class LiveBannerItem {
     required this.subtitle,
     required this.ctaLabel,
     this.imageUrl,
+    this.audience = 'all',
   });
 
   factory LiveBannerItem.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? {};
+    final rawAudience = (d['audience'] as String?)?.trim().toLowerCase() ?? 'all';
     return LiveBannerItem(
       id: doc.id,
       title: (d['title'] as String?) ?? '',
       subtitle: (d['subtitle'] as String?) ?? '',
       ctaLabel: (d['ctaLabel'] as String?) ?? 'Explore',
       imageUrl: d['imageUrl'] as String?,
+      audience: (rawAudience == 'plumber' || rawAudience == 'employee')
+          ? rawAudience
+          : 'all',
     );
   }
 }
@@ -660,6 +730,38 @@ class WarbaLiveActions {
             .update({
           'fullName': fullName.trim(),
           'photoUrl': photoUrl.trim(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+      return (ok: true, error: null);
+    } catch (e) {
+      return (ok: false, error: e.toString());
+    }
+  }
+
+  /// Saves the signed-in plumber's portfolio works list in live Firestore `/users/{uid}.works`
+  /// and syncs them to the public QR verification projection `/publicStaffVerifications/WT-PLB-{short}`.
+  static Future<({bool ok, String? error})> savePlumberWorks(
+    List<LivePlumberWork> works,
+  ) async {
+    final user = _firebaseReady ? FirebaseAuth.instance.currentUser : null;
+    if (user == null) return (ok: false, error: 'Please sign in first.');
+    final serialized = works.map((w) => w.toMap()).toList();
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
+        'works': serialized,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      // Sync public works portfolio to QR verification card (best-effort)
+      try {
+        final shortCode = user.uid.length >= 6
+            ? user.uid.substring(0, 6).toUpperCase()
+            : user.uid.toUpperCase();
+        await FirebaseFirestore.instance
+            .collection('publicStaffVerifications')
+            .doc('WT-PLB-$shortCode')
+            .update({
+          'works': serialized,
           'updatedAt': FieldValue.serverTimestamp(),
         });
       } catch (_) {}

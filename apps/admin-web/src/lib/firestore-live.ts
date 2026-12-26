@@ -8,6 +8,7 @@ import {
   getDocFromCache,
   getDocs,
   getDocsFromCache,
+  getDocsFromServer,
   query,
   serverTimestamp,
   setDoc,
@@ -60,6 +61,15 @@ export function invalidateLiveCache(...keys: string[]): void {
   }
 }
 
+export function invalidateAllLiveCaches(): void {
+  for (const entry of sharedQueryCache.values()) {
+    entry.updatedAt = 0;
+    if (entry.runner && entry.listeners.size > 0) {
+      void entry.runner();
+    }
+  }
+}
+
 /**
  * High-speed Stale-While-Revalidate + Cache-First IndexedDB + Deduplicated Poller:
  * 1. Emits warm in-memory cache synchronously (0 ms) on route switches.
@@ -73,7 +83,7 @@ function pollQuery<T>(
   mapDoc: (id: string, data: DocumentData) => T,
   onData: (rows: T[]) => void,
   filterRows?: (rows: T[]) => T[],
-  intervalMs = 15000
+  intervalMs = 6000
 ): Unsubscribe {
   const entry = getOrCreateEntry<T>(cacheKey);
   let cancelled = false;
@@ -116,8 +126,13 @@ function pollQuery<T>(
           }
         }
 
-        // 3. Authoritative Firestore server sync
-        const snap = await getDocs(q);
+        // 3. Authoritative Firestore SERVER sync (never blocked by stale IndexedDB)
+        let snap;
+        try {
+          snap = await getDocsFromServer(q);
+        } catch {
+          snap = await getDocs(q);
+        }
         let rows = snap.docs.map((d) => mapDoc(d.id, d.data()));
         if (filterRows) rows = filterRows(rows);
         entry.data = rows;
@@ -172,6 +187,12 @@ function pollQuery<T>(
   };
 }
 
+export interface WelcomeBonusHistoryEntry {
+  enabled: boolean;
+  amountRupees: number;
+  changedAtMs: number;
+}
+
 export interface LiveBusinessSettings {
   storeName: string;
   storeAddress: string;
@@ -187,6 +208,9 @@ export interface LiveBusinessSettings {
   rewardBasis: string;
   estimateManualVerificationRequired: boolean;
   verifyBaseUrl?: string;
+  plumberWelcomeBonusEnabled?: boolean;
+  plumberWelcomeBonusRupees?: number;
+  plumberWelcomeBonusHistory?: WelcomeBonusHistoryEntry[];
 }
 
 export interface LiveUserRecord {
@@ -221,8 +245,12 @@ export interface LiveProductRecord {
   imageUrl?: string;
   imageUrls?: string[];
   published: boolean;
+  inStock?: boolean;
+  rewardRatePercent?: number;
   specs?: Record<string, string>;
 }
+
+export type BannerAudience = "all" | "plumber" | "employee";
 
 export interface LiveBannerRecord {
   id: string;
@@ -230,6 +258,7 @@ export interface LiveBannerRecord {
   subtitle: string;
   ctaLabel: string;
   imageUrl?: string;
+  audience?: BannerAudience;
   active: boolean;
 }
 
@@ -325,15 +354,30 @@ export async function saveLiveBusinessSettings(
       { ...data, updatedAt: serverTimestamp() },
       { merge: true }
     );
-    if (data.verifyBaseUrl !== undefined) {
-      await setDoc(
-        doc(db, "homeConfig", "publicSettings"),
-        {
-          verifyBaseUrl: data.verifyBaseUrl.trim().replace(/\/$/, ""),
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+    if (
+      data.verifyBaseUrl !== undefined ||
+      data.plumberWelcomeBonusEnabled !== undefined ||
+      data.plumberWelcomeBonusRupees !== undefined
+    ) {
+      const publicPatch: Record<string, unknown> = {
+        updatedAt: serverTimestamp(),
+      };
+      if (data.verifyBaseUrl !== undefined) {
+        publicPatch.verifyBaseUrl = data.verifyBaseUrl.trim().replace(/\/$/, "");
+      }
+      if (data.plumberWelcomeBonusEnabled !== undefined) {
+        publicPatch.plumberWelcomeBonusEnabled = Boolean(
+          data.plumberWelcomeBonusEnabled
+        );
+      }
+      if (data.plumberWelcomeBonusRupees !== undefined) {
+        publicPatch.plumberWelcomeBonusRupees = Number(
+          data.plumberWelcomeBonusRupees
+        );
+      }
+      await setDoc(doc(db, "homeConfig", "publicSettings"), publicPatch, {
+        merge: true,
+      });
     }
     cachedBusinessSettings = null;
     return { ok: true };
@@ -366,28 +410,38 @@ export function subscribeLiveUsers(
 
 export async function updateUserStatusLive(
   uid: string,
-  status: "approved" | "rejected" | "suspended"
+  status: "approved" | "rejected" | "suspended",
+  approvedRole?: "plumber" | "marketing_staff"
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     const headers = await getAdminAuthHeaders();
     const res = await fetch("/api/admin/users/status", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify({ uid, status }),
+      body: JSON.stringify({ uid, status, approvedRole }),
     });
     const json = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       error?: string;
     };
-    if (res.ok) return { ok: true };
+    if (res.ok) {
+      invalidateLiveCache("users", "users:pending");
+      return { ok: true };
+    }
     // Fallback to direct client update if server route is unavailable
     const { db } = getFirebaseClient();
     if (db) {
       await updateDoc(doc(db, "users", uid), {
         status,
-        ...(status === "approved" ? { approvedAt: serverTimestamp() } : {}),
+        ...(status === "approved"
+          ? {
+              ...(approvedRole ? { role: approvedRole } : {}),
+              approvedAt: serverTimestamp(),
+            }
+          : {}),
         updatedAt: serverTimestamp(),
       });
+      invalidateLiveCache("users", "users:pending");
       return { ok: true };
     }
     return { ok: false, error: json.error || "Failed to update user status." };
@@ -493,14 +547,79 @@ export async function createLiveProduct(
 
     const ref = await addDoc(collection(db, "products"), {
       ...product,
+      inStock: product.inStock !== false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    invalidateLiveCache("products");
     return { ok: true, id: ref.id };
   } catch (err) {
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Failed to create product.",
+    };
+  }
+}
+
+export async function fetchLiveProductById(
+  id: string
+): Promise<LiveProductRecord | null> {
+  const { db } = getFirebaseClient();
+  if (!db) return null;
+  try {
+    const snap = await getDoc(doc(db, "products", id));
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...(snap.data() as Omit<LiveProductRecord, "id">) };
+  } catch {
+    return null;
+  }
+}
+
+export async function updateLiveProduct(
+  id: string,
+  patch: Partial<Omit<LiveProductRecord, "id">>
+): Promise<{ ok: boolean; error?: string }> {
+  const { db } = getFirebaseClient();
+  if (!db) return { ok: false, error: "Firebase not configured." };
+  try {
+    const cleanPatch: Record<string, unknown> = {
+      ...patch,
+      updatedAt: serverTimestamp(),
+    };
+    if (patch.imageUrl === undefined) {
+      delete cleanPatch.imageUrl;
+    }
+    if (patch.imageUrls === undefined) {
+      delete cleanPatch.imageUrls;
+    }
+    await updateDoc(doc(db, "products", id), cleanPatch);
+    invalidateLiveCache("products");
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to update product.",
+    };
+  }
+}
+
+export async function toggleLiveProductStock(
+  id: string,
+  inStock: boolean
+): Promise<{ ok: boolean; error?: string }> {
+  const { db } = getFirebaseClient();
+  if (!db) return { ok: false, error: "Firebase not configured." };
+  try {
+    await updateDoc(doc(db, "products", id), {
+      inStock,
+      updatedAt: serverTimestamp(),
+    });
+    invalidateLiveCache("products");
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to update stock status.",
     };
   }
 }
@@ -512,6 +631,7 @@ export async function deleteLiveProduct(
   if (!db) return { ok: false, error: "Firebase not configured." };
   try {
     await deleteDoc(doc(db, "products", id));
+    invalidateLiveCache("products");
     return { ok: true };
   } catch (err) {
     return {
@@ -540,6 +660,7 @@ export async function publishLiveBanner(banner: {
   subtitle: string;
   ctaLabel: string;
   imageUrl?: string;
+  audience?: BannerAudience;
   active: boolean;
 }): Promise<{ ok: boolean; id?: string; error?: string }> {
   const { db } = getFirebaseClient();
@@ -547,8 +668,10 @@ export async function publishLiveBanner(banner: {
   try {
     const ref = await addDoc(collection(db, "banners"), {
       ...banner,
+      audience: banner.audience ?? "all",
       createdAt: serverTimestamp(),
     });
+    invalidateLiveCache("banners");
     return { ok: true, id: ref.id };
   } catch (err) {
     return {
@@ -574,6 +697,7 @@ export async function updateLiveBanner(
     subtitle: string;
     ctaLabel: string;
     imageUrl?: string | null;
+    audience?: BannerAudience;
     active?: boolean;
   }
 ): Promise<{ ok: boolean; error?: string }> {
@@ -584,6 +708,7 @@ export async function updateLiveBanner(
       title: patch.title,
       subtitle: patch.subtitle,
       ctaLabel: patch.ctaLabel,
+      audience: patch.audience ?? "all",
       updatedAt: serverTimestamp(),
     };
     if (patch.active !== undefined) {
@@ -595,6 +720,7 @@ export async function updateLiveBanner(
       payload.imageUrl = patch.imageUrl;
     }
     await updateDoc(doc(db, "banners", id), payload);
+    invalidateLiveCache("banners");
     return { ok: true };
   } catch (err) {
     return {
@@ -659,6 +785,8 @@ export async function verifyInvoiceServerSide(payload: {
   billNumber: string;
   billDate: string;
   billAmountPaise: number;
+  rewardPaise?: number;
+  rewardRatePercent?: number;
   rejectionReason?: string;
 }): Promise<{ ok: boolean; rewardPaise?: number; error?: string }> {
   const headers = await getAdminAuthHeaders();
@@ -828,6 +956,115 @@ export function prefetchAdminCoreData(): void {
   setTimeout(() => {
     warmSubs.forEach((unsub) => unsub());
   }, 4000);
+}
+
+export interface LiveEmployeeActivityRecord {
+  id: string;
+  employeeId: string;
+  employeeUid?: string;
+  employeeName: string;
+  employeeCode: string;
+  activityType: string;
+  activityDate: string;
+  salesValuePaise: number;
+  narration: string;
+  rewardPaise: number;
+  rewardRatePercent?: number;
+  walletCredited: boolean;
+  createdBy?: string;
+  createdAtSeconds?: number;
+}
+
+export async function fetchEmployeeActivitiesServerSide(): Promise<{
+  ok: boolean;
+  activities: LiveEmployeeActivityRecord[];
+  error?: string;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch("/api/admin/employees/activities", {
+      method: "GET",
+      headers,
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      activities?: LiveEmployeeActivityRecord[];
+      error?: string;
+    };
+    return res.ok
+      ? { ok: true, activities: json.activities ?? [] }
+      : { ok: false, activities: [], error: json.error || "Failed to load activities." };
+  } catch (err) {
+    return {
+      ok: false,
+      activities: [],
+      error: err instanceof Error ? err.message : "Failed to load activities.",
+    };
+  }
+}
+
+export async function createEmployeeActivityServerSide(payload: {
+  employeeId: string;
+  employeeUid?: string;
+  employeeName: string;
+  employeeCode: string;
+  activityType: string;
+  activityDate: string;
+  salesValuePaise: number;
+  narration: string;
+  creditReward: boolean;
+  rewardPaise: number;
+  rewardRatePercent?: number;
+}): Promise<{ ok: boolean; id?: string; walletCredited?: boolean; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch("/api/admin/employees/activities", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(payload),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      id?: string;
+      walletCredited?: boolean;
+      error?: string;
+    };
+    if (res.ok) {
+      invalidateLiveCache("wallets", "auditLogs");
+      return { ok: true, id: json.id, walletCredited: json.walletCredited };
+    }
+    return { ok: false, error: json.error || "Failed to log activity." };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to log activity.",
+    };
+  }
+}
+
+export async function deleteEmployeeActivityServerSide(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(
+      `/api/admin/employees/activities?id=${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        headers,
+      }
+    );
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+    };
+    return res.ok ? { ok: true } : { ok: false, error: json.error || "Failed to delete." };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to delete.",
+    };
+  }
 }
 
 export async function syncDigitalCardToFirestore(card: {

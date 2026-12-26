@@ -74,6 +74,8 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
   ({
     String name,
     String memberId,
+    String designation,
+    bool isMarketingStaff,
     String dob,
     String bloodGroup,
     String issuedOn,
@@ -88,6 +90,8 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
       return (
         name: _memberName,
         memberId: _memberId,
+        designation: _designation,
+        isMarketingStaff: false,
         dob: _dob,
         bloodGroup: _bloodGroup,
         issuedOn: _issuedOn,
@@ -96,10 +100,11 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
         photoUrl: '',
       );
     }
+    final isMarketing = profile.isMarketingStaff;
     final shortCode = profile.uid.length >= 6
         ? profile.uid.substring(0, 6).toUpperCase()
         : profile.uid.toUpperCase();
-    final memberId = 'WT-PLB-$shortCode';
+    final memberId = '${isMarketing ? 'WT-EMP' : 'WT-PLB'}-$shortCode';
     String issuedOn = 'Pending';
     String validTill = '10 yrs from approval';
     if (profile.approvedAt != null) {
@@ -111,6 +116,8 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
     return (
       name: profile.fullName,
       memberId: memberId,
+      designation: isMarketing ? 'Employee' : _designation,
+      isMarketingStaff: isMarketing,
       dob: profile.dateOfBirth.trim().isNotEmpty
           ? profile.dateOfBirth.trim()
           : 'Not provided',
@@ -175,7 +182,7 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
           : await PrivilegeCardPdfGenerator.generateCr80Pdf(
               PrivilegeCardPdfData(
                 fullName: meta.name,
-                designation: _designation,
+                designation: meta.designation,
                 memberId: meta.memberId,
                 dateOfBirth: meta.dob,
                 bloodGroup: meta.bloodGroup,
@@ -188,10 +195,12 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
               ),
             );
       if (!mounted) return;
+      final cardTitle =
+          meta.isMarketingStaff ? 'Employee ID Card' : 'Privilege Card';
       await Share.shareXFiles(
         [XFile(pdfFile.path, mimeType: 'application/pdf')],
-        subject: 'WARBA TRADERS Privilege Card (${meta.memberId})',
-        text: 'WARBA TRADERS Privilege Card PDF — ${meta.name} (${meta.memberId})',
+        subject: 'WARBA TRADERS $cardTitle (${meta.memberId})',
+        text: 'WARBA TRADERS $cardTitle PDF — ${meta.name} (${meta.memberId})',
       );
     } catch (e) {
       if (!mounted) return;
@@ -220,8 +229,10 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const StatusPill(
-                label: 'Verified Plumber Privilege QR',
+              StatusPill(
+                label: meta.isMarketingStaff
+                    ? 'Verified Employee ID QR'
+                    : 'Verified Plumber Privilege QR',
                 fg: WarbaColors.success,
                 bg: WarbaColors.successSoft,
                 icon: Icons.verified_rounded,
@@ -309,7 +320,9 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
             onPressed: () {
               Navigator.of(ctx).pop();
               Share.share(
-                'WARBA TRADERS Registered Plumber Privilege Verification\nMember: ${meta.name} (${meta.memberId})\nVerify online: ${meta.verifyUrl}',
+                meta.isMarketingStaff
+                    ? 'WARBA TRADERS Employee ID Verification\nEmployee: ${meta.name} (${meta.memberId})\nVerify online: ${meta.verifyUrl}'
+                    : 'WARBA TRADERS Registered Plumber Privilege Verification\nMember: ${meta.name} (${meta.memberId})\nVerify online: ${meta.verifyUrl}',
               );
             },
             style: ElevatedButton.styleFrom(
@@ -333,10 +346,11 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
     final liveIssued = meta.issuedOn;
     final liveValid = meta.validTill;
     final livePhotoUrl = meta.photoUrl;
+    final isMarketing = meta.isMarketingStaff;
     return Scaffold(
       backgroundColor: WarbaColors.canvas,
       appBar: AppBar(
-        title: const Text('My Privilege Card'),
+        title: Text(isMarketing ? 'My ID Card' : 'My Privilege Card'),
         actions: [
           IconButton(
             onPressed: _openExpandedQr,
@@ -365,8 +379,9 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
                       key: _frontCaptureKey,
                       child: _PrivilegeCardFront(
                         name: liveName,
-                        designation: _designation,
+                        designation: meta.designation,
                         memberId: meta.memberId,
+                        isStaffCard: isMarketing,
                         dob: liveDob,
                         bloodGroup: liveBloodGroup,
                         issuedOn: liveIssued,
@@ -393,9 +408,11 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
             child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
           children: [
-            const Center(
+            Center(
               child: StatusPill(
-                label: 'Active · Verified Registered Plumber',
+                label: isMarketing
+                    ? 'Active · Verified Employee'
+                    : 'Active · Verified Registered Plumber',
                 fg: WarbaColors.success,
                 bg: WarbaColors.successSoft,
                 icon: Icons.verified_rounded,
@@ -428,8 +445,9 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
                             )
                           : _PrivilegeCardFront(
                               name: liveName,
-                              designation: _designation,
+                              designation: meta.designation,
                               memberId: meta.memberId,
+                              isStaffCard: isMarketing,
                               dob: liveDob,
                               bloodGroup: liveBloodGroup,
                               issuedOn: liveIssued,
@@ -461,7 +479,9 @@ class _PrivilegeCardScreenState extends ConsumerState<PrivilegeCardScreen>
             AnimatedGradientButton(
               label: _exportingPdf
                   ? 'Generating CR80 PDF...'
-                  : 'Download Privilege Card PDF',
+                  : (isMarketing
+                      ? 'Download ID Card PDF'
+                      : 'Download Privilege Card PDF'),
               icon: Icons.picture_as_pdf_rounded,
               loading: _exportingPdf,
               onPressed: _downloadCardPdf,
@@ -513,6 +533,7 @@ class _PrivilegeCardFront extends StatelessWidget {
   final String name;
   final String designation;
   final String memberId;
+  final bool isStaffCard;
   final String dob;
   final String bloodGroup;
   final String issuedOn;
@@ -526,6 +547,7 @@ class _PrivilegeCardFront extends StatelessWidget {
     required this.name,
     required this.designation,
     required this.memberId,
+    this.isStaffCard = false,
     required this.dob,
     required this.bloodGroup,
     required this.issuedOn,
@@ -715,20 +737,22 @@ class _PrivilegeCardFront extends StatelessWidget {
               ),
               const SizedBox(height: 8),
 
-              // Red Privilege Card Pill
+              // Card Type Pill
               Container(
                 width: 224,
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFE10615), Color(0xFFA8000C)],
+                  gradient: LinearGradient(
+                    colors: isStaffCard
+                        ? const [Color(0xFF1E293B), Color(0xFF0F172A)]
+                        : const [Color(0xFFE10615), Color(0xFFA8000C)],
                   ),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
-                  'Privilege Card',
-                  style: TextStyle(
+                child: Text(
+                  isStaffCard ? 'Employee ID Card' : 'Privilege Card',
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
@@ -749,7 +773,7 @@ class _PrivilegeCardFront extends StatelessWidget {
                         children: [
                           _CardField(
                             icon: Icons.person_rounded,
-                            label: 'Member ID',
+                            label: isStaffCard ? 'Employee ID' : 'Member ID',
                             value: memberId,
                           ),
                           const SizedBox(height: 8),

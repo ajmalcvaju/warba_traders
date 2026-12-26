@@ -20,6 +20,8 @@ export async function POST(req: Request) {
       billNumber: string;
       billDate: string;
       billAmountPaise: number;
+      rewardPaise?: number;
+      rewardRatePercent?: number;
       rejectionReason?: string;
     };
 
@@ -95,9 +97,33 @@ export async function POST(req: Request) {
       }
 
       const eligiblePaise = Math.max(0, Math.round(Number(body.billAmountPaise || 0)));
-      // Authoritative 1% (100 bps) in integer paise on post-discount Bill Amount
-      const rewardPaise = Math.floor((eligiblePaise * 100) / 10000);
       const userId = String(inv.userId);
+      const userSnap = await tx.get(db.collection("users").doc(userId));
+      const userRole = String(userSnap.data()?.role || "plumber");
+      const defaultRatePercent = userRole === "marketing_staff" ? 0.25 : 1;
+
+      const hasAdminCustomReward =
+        typeof body.rewardPaise === "number" &&
+        Number.isFinite(body.rewardPaise) &&
+        body.rewardPaise >= 0;
+
+      const effectiveRatePercent =
+        typeof body.rewardRatePercent === "number" &&
+        Number.isFinite(body.rewardRatePercent) &&
+        body.rewardRatePercent >= 0
+          ? body.rewardRatePercent
+          : defaultRatePercent;
+
+      // Authoritative reward in integer paise: uses Super Admin's final decision
+      // (supports mixed 1%/0.5% plumber bills and 0.25%+ sales staff incentives).
+      const rewardPaise = hasAdminCustomReward
+        ? Math.min(eligiblePaise, Math.round(body.rewardPaise!))
+        : Math.floor((eligiblePaise * Math.round(effectiveRatePercent * 100)) / 10000);
+
+      const rateLabel = hasAdminCustomReward && body.rewardRatePercent === undefined
+        ? "Admin-Verified"
+        : `${effectiveRatePercent}%`;
+
       const walletRef = db.collection("loyaltyWallets").doc(userId);
       const walletSnap = await tx.get(walletRef);
       const prev = walletSnap.exists ? walletSnap.data()! : {};
@@ -136,7 +162,7 @@ export async function POST(req: Request) {
         amountPaise: rewardPaise,
         billNumber: body.billNumber,
         invoiceId: body.invoiceId,
-        description: `1% Reward · ESTIMATE #${body.billNumber}`,
+        description: `${rateLabel} Reward · ESTIMATE #${body.billNumber}`,
         balanceAfterPaise: nextAvailable,
         createdBy: caller.uid,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -148,6 +174,7 @@ export async function POST(req: Request) {
         billDate: body.billDate,
         billAmountPaise: eligiblePaise,
         rewardPaise,
+        rewardRatePercent: effectiveRatePercent,
         verifiedBy: caller.uid,
         verifiedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
@@ -155,7 +182,7 @@ export async function POST(req: Request) {
       tx.set(db.collection("notifications").doc(), {
         userId,
         title: `Reward Credited · ₹${(rewardPaise / 100).toFixed(2)}`,
-        body: `Your ESTIMATE #${body.billNumber} was verified! ₹${(rewardPaise / 100).toFixed(2)} (1% reward) has been credited to your loyalty wallet.`,
+        body: `Your ESTIMATE #${body.billNumber} was verified! ₹${(rewardPaise / 100).toFixed(2)} (${rateLabel} reward) has been credited to your loyalty wallet.`,
         type: "bill_approved",
         read: false,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),

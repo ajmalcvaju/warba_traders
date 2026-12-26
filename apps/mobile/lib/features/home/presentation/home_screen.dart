@@ -39,7 +39,8 @@ class HomeScreen extends ConsumerWidget {
             departmentSlug: lp.category.toLowerCase(),
             departmentName: lp.category,
             pricePaise: (lp.price * 100).round(),
-            inStock: true,
+            inStock: lp.inStock,
+            badgeText: lp.inStock ? null : 'Out of Stock',
             icon: Icons.inventory_2_outlined,
             accent: WarbaColors.primary,
             imageUrl: lp.imageUrl,
@@ -52,7 +53,12 @@ class HomeScreen extends ConsumerWidget {
         )
         .toList();
 
-    final firstName = (profile?.fullName ?? 'Plumber').trim().split(' ').first;
+    final isMarketingStaff = profile?.isMarketingStaff ?? false;
+    final firstName = (profile?.fullName ??
+            (isMarketingStaff ? 'Employee' : 'Plumber'))
+        .trim()
+        .split(' ')
+        .first;
     final locationLabel = [profile?.city, profile?.district]
         .where((s) => s != null && s.isNotEmpty)
         .join(', ');
@@ -64,8 +70,14 @@ class HomeScreen extends ConsumerWidget {
         .map((s) => s[0].toUpperCase())
         .join();
 
-    final slides = List<ParallaxBannerData>.generate(liveBanners.length, (i) {
-      final b = liveBanners[i];
+    final visibleBanners = liveBanners.where((b) {
+      if (b.audience == 'employee') return isMarketingStaff;
+      if (b.audience == 'plumber') return !isMarketingStaff;
+      return true;
+    }).toList();
+
+    final slides = List<ParallaxBannerData>.generate(visibleBanners.length, (i) {
+      final b = visibleBanners[i];
       return ParallaxBannerData(
         badge: 'WARBA Live Offer',
         title: b.title,
@@ -111,7 +123,7 @@ class HomeScreen extends ConsumerWidget {
                                   ),
                                 ),
                                 Text(
-                                  '${locationLabel.isNotEmpty ? locationLabel : 'Muttanchery Road, Pullaloor'} · Registered Plumber',
+                                  '${locationLabel.isNotEmpty ? locationLabel : 'Muttanchery Road, Pullaloor'} · ${isMarketingStaff ? 'Employee' : 'Registered Plumber'}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -199,7 +211,9 @@ class HomeScreen extends ConsumerWidget {
                         availablePaise: wallet.availablePaise,
                         pendingPaise: wallet.pendingPaise,
                         reservedPaise: wallet.reservedPaise,
-                        subtitleText: '1% loyalty cash on verified ESTIMATE bills',
+                        subtitleText: isMarketingStaff
+                            ? '0.25% loyalty cash on verified bills'
+                            : 'Up to 1% loyalty cash on verified ESTIMATE bills',
                         progressLabel: wallet.availablePaise >= 50000
                             ? 'Cashout ready (₹500+ unlocked)'
                             : 'Min. cashout target: ₹500',
@@ -219,16 +233,18 @@ class HomeScreen extends ConsumerWidget {
                       index: 4,
                       child: Row(
                         children: [
-                          Expanded(
-                            child: _QuickActionPill(
-                              icon: Icons.upload_file_rounded,
-                              label: 'Upload Bill',
-                              color: WarbaColors.primary,
-                              bg: WarbaColors.primarySoft,
-                              onTap: () => context.go('/bills'),
+                          if (!isMarketingStaff) ...[
+                            Expanded(
+                              child: _QuickActionPill(
+                                icon: Icons.upload_file_rounded,
+                                label: 'Upload Bill',
+                                color: WarbaColors.primary,
+                                bg: WarbaColors.primarySoft,
+                                onTap: () => context.go('/bills'),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
+                            const SizedBox(width: 8),
+                          ],
                           Expanded(
                             child: _QuickActionPill(
                               icon: Icons.payments_outlined,
@@ -242,7 +258,9 @@ class HomeScreen extends ConsumerWidget {
                           Expanded(
                             child: _QuickActionPill(
                               icon: Icons.badge_rounded,
-                              label: 'Privilege Card',
+                              label: isMarketingStaff
+                                  ? 'My ID Card'
+                                  : 'Privilege Card',
                               color: WarbaColors.info,
                               bg: WarbaColors.infoSoft,
                               onTap: () => context.push('/privilege-card'),

@@ -389,6 +389,163 @@
       animation: spin 0.8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    .works-btn {
+      margin-top: 12px;
+      width: 100%;
+      max-width: 312px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: #FFFFFF;
+      color: var(--maroon);
+      border: 1.5px solid #F3D0D4;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 13.5px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(123, 19, 30, 0.08);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .works-btn:hover { background: #FFF7F8; }
+    .works-btn:active { transform: scale(0.985); }
+    .works-count-pill {
+      background: #FDF2F3;
+      color: var(--maroon);
+      border: 1px solid #F3D0D4;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    /* Portfolio Modal */
+    .works-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+    .works-overlay.open { display: flex; }
+    @media (min-width: 640px) {
+      .works-overlay { align-items: center; }
+    }
+    .works-modal {
+      width: 100%;
+      max-width: 460px;
+      max-height: 86vh;
+      background: #FFFFFF;
+      border-radius: 24px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .works-modal-hdr {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .works-modal-title { font-size: 15.5px; font-weight: 900; color: var(--ink); }
+    .works-modal-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .works-close {
+      border: 1px solid var(--border);
+      background: #F8FAFC;
+      color: var(--ink-sec);
+      border-radius: 10px;
+      width: 32px;
+      height: 32px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .works-body {
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .work-card {
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+      background: #FFFFFF;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+    .work-photo {
+      width: 100%;
+      height: 190px;
+      object-fit: cover;
+      display: block;
+      cursor: zoom-in;
+      background: #F1F5F9;
+    }
+    .work-info { padding: 13px 14px; text-align: left; }
+    .work-cat {
+      display: inline-block;
+      background: #FDF2F3;
+      color: var(--maroon);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 10.5px;
+      font-weight: 800;
+    }
+    .work-title {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--ink);
+      margin-top: 6px;
+    }
+    .work-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 4px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .work-desc {
+      font-size: 12px;
+      color: var(--ink-sec);
+      margin-top: 7px;
+      line-height: 1.45;
+    }
+    .works-empty {
+      text-align: center;
+      padding: 32px 14px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(2, 6, 23, 0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 100%;
+      max-height: 90vh;
+      border-radius: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
     footer {
       background: #fff;
       border-top: 1px solid var(--border);
@@ -590,9 +747,60 @@
           &#8635; <span id="flip-label">Tap card to flip to Back</span>
         </button>
 
+        ${isPlumber ? `
+          <button type="button" class="works-btn" id="show-works-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M19 6.5a4 4 0 0 1-5 5l-5.5 5.5a1.5 1.5 0 1 1-2.1-2.1L11.9 9.4a4 4 0 0 1 5-5l-2 2 2.1 2.1 2-2z" fill="#7B131E"/>
+            </svg>
+            <span>Show My Works</span>
+            <span class="works-count-pill">${r.works.length}</span>
+          </button>
+        ` : ""}
+
         <a class="call-btn" href="tel:+918089983111">
           &#9742; Confirm with Store Desk · 8089983111
         </a>
+
+        ${isPlumber ? `
+          <div class="works-overlay" id="works-overlay" role="dialog" aria-modal="true">
+            <div class="works-modal">
+              <div class="works-modal-hdr">
+                <div style="text-align:left;">
+                  <div class="works-modal-title">${esc(r.fullName)} · Completed Works</div>
+                  <div class="works-modal-sub">${r.works.length} ${r.works.length === 1 ? "project" : "projects"} uploaded via WARBA TRADERS App</div>
+                </div>
+                <button type="button" class="works-close" id="works-close" aria-label="Close">&times;</button>
+              </div>
+              <div class="works-body" id="works-list">
+                ${r.works.length === 0 ? `
+                  <div class="works-empty">
+                    <div style="font-size:28px;margin-bottom:8px;">&#128295;</div>
+                    <strong style="color:#0F172A;display:block;margin-bottom:4px;">No Works Uploaded Yet</strong>
+                    ${esc(r.fullName)} hasn&apos;t added completed project photos to their portfolio yet.
+                  </div>
+                ` : r.works.map((w) => `
+                  <div class="work-card">
+                    ${w.photoUrl && (w.photoUrl.startsWith("http") || w.photoUrl.startsWith("data:image"))
+                      ? `<img class="work-photo" src="${esc(w.photoUrl)}" alt="${esc(w.title)}" data-zoom-src="${esc(w.photoUrl)}" />`
+                      : ""}
+                    <div class="work-info">
+                      <span class="work-cat">${esc(w.category || "Plumbing")}</span>
+                      <div class="work-title">${esc(w.title || "Completed Work")}</div>
+                      <div class="work-meta">
+                        ${w.location ? `<span>&#128205; ${esc(w.location)}</span>` : ""}
+                        ${w.completedDate ? `<span>&#128197; ${esc(w.completedDate)}</span>` : ""}
+                      </div>
+                      ${w.description ? `<div class="work-desc">${esc(w.description)}</div>` : ""}
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+          <div class="lightbox" id="work-lightbox">
+            <img id="work-lightbox-img" src="" alt="Work photo preview" />
+          </div>
+        ` : ""}
       `;
 
       const cardEl = document.getElementById("flip-card");
@@ -603,6 +811,27 @@
       };
       document.getElementById("card-scene").addEventListener("click", toggleFlip);
       document.getElementById("flip-btn").addEventListener("click", toggleFlip);
+
+      const showWorksBtn = document.getElementById("show-works-btn");
+      const worksOverlay = document.getElementById("works-overlay");
+      const worksClose = document.getElementById("works-close");
+      const lightbox = document.getElementById("work-lightbox");
+      const lightboxImg = document.getElementById("work-lightbox-img");
+      if (showWorksBtn && worksOverlay) {
+        showWorksBtn.addEventListener("click", () => worksOverlay.classList.add("open"));
+        worksClose?.addEventListener("click", () => worksOverlay.classList.remove("open"));
+        worksOverlay.addEventListener("click", (ev) => {
+          if (ev.target === worksOverlay) worksOverlay.classList.remove("open");
+        });
+        worksOverlay.querySelectorAll("[data-zoom-src]").forEach((img) => {
+          img.addEventListener("click", () => {
+            if (!lightbox || !lightboxImg) return;
+            lightboxImg.src = img.getAttribute("data-zoom-src") || "";
+            lightbox.classList.add("open");
+          });
+        });
+        lightbox?.addEventListener("click", () => lightbox.classList.remove("open"));
+      }
     }
 
     (async () => {
@@ -632,6 +861,21 @@
           return;
         }
         const cardType = f.cardType?.stringValue || "plumber_privilege";
+        const rawWorks = Array.isArray(f.works?.arrayValue?.values)
+          ? f.works.arrayValue.values
+          : [];
+        const works = rawWorks
+          .map((item) => item?.mapValue?.fields)
+          .filter(Boolean)
+          .map((wf) => ({
+            id: wf.id?.stringValue || "",
+            title: wf.title?.stringValue || "Completed Work",
+            category: wf.category?.stringValue || "Plumbing & Pipes",
+            location: wf.location?.stringValue || "",
+            completedDate: wf.completedDate?.stringValue || "",
+            description: wf.description?.stringValue || "",
+            photoUrl: wf.photoUrl?.stringValue || "",
+          }));
         renderVerified({
           token,
           cardType,
@@ -642,6 +886,7 @@
           issuedOn: f.issuedOn?.stringValue || "",
           validUntil: f.validUntil?.stringValue || "",
           photoUrl: f.photoUrl?.stringValue || "",
+          works,
         });
       } catch (e) {
         renderInvalid(token, "Could not connect to WARBA TRADERS verification server. Please check your internet connection.");

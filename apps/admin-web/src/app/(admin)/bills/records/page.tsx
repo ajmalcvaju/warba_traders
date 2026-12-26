@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { CloudUpload, Download, CheckCircle2 } from "lucide-react";
+import { CloudUpload, Download, CheckCircle2, ReceiptText } from "lucide-react";
 import { Badge, Card, DevModeBanner } from "@/components/ui/primitives";
-import { DEV_BILLING_RECORDS } from "@/lib/dev-fixtures";
 import { formatINR } from "@/lib/utils";
 
 interface BillingRecordRow {
@@ -19,7 +18,7 @@ interface BillingRecordRow {
 }
 
 export default function OriginalBillingRecordsPage() {
-  const [records, setRecords] = useState<BillingRecordRow[]>(DEV_BILLING_RECORDS);
+  const [records, setRecords] = useState<BillingRecordRow[]>([]);
   const [importNotice, setImportNotice] = useState<string | null>(null);
 
   const downloadCsvTemplate = () => {
@@ -141,48 +140,60 @@ export default function OriginalBillingRecordsPage() {
           <span className="text-xs text-slate-400">CSV duplicate guard enabled</span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-100">
-              <tr>
-                <th className="px-5 py-3 font-semibold">Bill No</th>
-                <th className="px-5 py-3 font-semibold">Bill Date</th>
-                <th className="px-5 py-3 font-semibold">Customer Mobile</th>
-                <th className="px-5 py-3 font-semibold">Eligible Amount</th>
-                <th className="px-5 py-3 font-semibold text-right">Verification Link</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {records.map((rec) => (
-                <tr key={rec.billNo} className="hover:bg-slate-50/70">
-                  <td className="px-5 py-3.5 font-mono font-bold text-slate-900">
-                    {rec.billNo}
-                  </td>
-                  <td className="px-5 py-3.5 text-slate-600">{rec.date}</td>
-                  <td className="px-5 py-3.5 font-mono text-slate-600">{rec.mobile}</td>
-                  <td className="px-5 py-3.5 font-bold text-slate-900 tabular-nums">
-                    {formatINR(rec.amountPaise)}
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    <Badge
-                      variant={
-                        rec.status === "Verified & Credited"
-                          ? "success"
-                          : rec.status === "Duplicate Attempted"
-                            ? "danger"
-                            : rec.status === "Matched · In Review"
-                              ? "warning"
-                              : "neutral"
-                      }
-                    >
-                      {rec.status}
-                    </Badge>
-                  </td>
+        {records.length === 0 ? (
+          <div className="p-12 text-center">
+            <ReceiptText className="h-8 w-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-slate-700">
+              No store invoices synced yet
+            </p>
+            <p className="text-xs text-slate-500 mt-1">
+              Click &ldquo;Upload Billing CSV&rdquo; above to import your POS / Tally billing records.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-100">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">Bill No</th>
+                  <th className="px-5 py-3 font-semibold">Bill Date</th>
+                  <th className="px-5 py-3 font-semibold">Customer Mobile</th>
+                  <th className="px-5 py-3 font-semibold">Eligible Amount</th>
+                  <th className="px-5 py-3 font-semibold text-right">Verification Link</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {records.map((rec) => (
+                  <tr key={rec.billNo} className="hover:bg-slate-50/70">
+                    <td className="px-5 py-3.5 font-mono font-bold text-slate-900">
+                      {rec.billNo}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-600">{rec.date}</td>
+                    <td className="px-5 py-3.5 font-mono text-slate-600">{rec.mobile}</td>
+                    <td className="px-5 py-3.5 font-bold text-slate-900 tabular-nums">
+                      {formatINR(rec.amountPaise)}
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <Badge
+                        variant={
+                          rec.status === "Verified & Credited"
+                            ? "success"
+                            : rec.status === "Duplicate Attempted"
+                              ? "danger"
+                              : rec.status === "Matched · In Review"
+                                ? "warning"
+                                : "neutral"
+                        }
+                      >
+                        {rec.status}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </div>
   );

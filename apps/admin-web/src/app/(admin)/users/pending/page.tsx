@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, PhoneCall, Users, XCircle } from "lucide-react";
+import { Briefcase, CheckCircle2, PhoneCall, Users, XCircle } from "lucide-react";
 import { Badge, Card, DevModeBanner, PageHeader } from "@/components/ui/primitives";
 import {
   subscribeLiveUsers,
@@ -30,13 +30,24 @@ export default function PendingApprovalsPage() {
 
   const selected = applicants.find((a) => a.uid === selectedId) ?? applicants[0] ?? null;
 
-  const handleDecision = async (decision: "approved" | "rejected") => {
+  const handleDecision = async (
+    decision: "approved" | "rejected",
+    approvedRole?: "plumber" | "marketing_staff"
+  ) => {
     if (!selected) return;
     setBusy(true);
-    const res = await updateUserStatusLive(selected.uid, decision);
+    const res = await updateUserStatusLive(selected.uid, decision, approvedRole);
     setBusy(false);
     if (res.ok) {
-      setToast(`${selected.fullName} (${selected.mobile}) has been ${decision.toUpperCase()} in live Firestore.`);
+      const roleLabel =
+        approvedRole === "marketing_staff"
+          ? "EMPLOYEE"
+          : "REGISTERED PLUMBER";
+      setToast(
+        decision === "approved"
+          ? `${selected.fullName} (${selected.mobile}) approved as ${roleLabel} in live Firestore.`
+          : `${selected.fullName} (${selected.mobile}) has been REJECTED in live Firestore.`
+      );
     } else {
       setToast(`Error: ${res.error ?? "Sign in as Super Admin to approve users."}`);
     }
@@ -198,32 +209,45 @@ export default function PendingApprovalsPage() {
                 </div>
               </div>
 
-              <div className="mt-6 flex items-center gap-2.5">
-                <a
-                  href={`tel:${selected.mobile}`}
-                  className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5"
-                >
-                  <PhoneCall className="h-3.5 w-3.5" />
-                  Call
-                </a>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleDecision("rejected")}
-                  className="flex-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                >
-                  <XCircle className="h-4 w-4" />
-                  Reject
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleDecision("approved")}
-                  className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  Approve Plumber
-                </button>
+              <div className="mt-6 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleDecision("approved", "plumber")}
+                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white py-2.5 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Approve as Plumber
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleDecision("approved", "marketing_staff")}
+                    className="rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white py-2.5 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm"
+                  >
+                    <Briefcase className="h-4 w-4" />
+                    Approve as Employee
+                  </button>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <a
+                    href={`tel:${selected.mobile}`}
+                    className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5"
+                  >
+                    <PhoneCall className="h-3.5 w-3.5" />
+                    Call
+                  </a>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleDecision("rejected")}
+                    className="flex-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-700 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <XCircle className="h-4 w-4" />
+                    Reject
+                  </button>
+                </div>
               </div>
             </Card>
           )}

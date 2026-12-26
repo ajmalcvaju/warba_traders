@@ -16,6 +16,7 @@ import '../features/home/presentation/home_screen.dart';
 import '../features/notifications/presentation/notifications_screen.dart';
 import '../features/privilege_card/presentation/privilege_card_screen.dart';
 import '../features/profile/presentation/edit_profile_screen.dart';
+import '../features/profile/presentation/my_works_screen.dart';
 import '../features/profile/presentation/payout_methods_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/rewards/presentation/redeem_cash_screen.dart';
@@ -205,6 +206,14 @@ final GoRouter warbaRouter = GoRouter(
         state: state,
         style: WarbaTransitionStyle.sharedAxisHorizontal,
         child: const PayoutMethodsScreen(),
+      ),
+    ),
+    GoRoute(
+      path: '/profile/works',
+      pageBuilder: (_, state) => buildWarbaTransitionPage(
+        state: state,
+        style: WarbaTransitionStyle.sharedAxisHorizontal,
+        child: const MyWorksScreen(),
       ),
     ),
     GoRoute(

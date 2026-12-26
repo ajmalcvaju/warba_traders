@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase";
 import {
+  invalidateAllLiveCaches,
   prefetchAdminCoreData,
   subscribeLiveUsers,
   subscribeLiveInvoices,
@@ -23,6 +24,7 @@ import {
   Wallet,
   Banknote,
   IdCard,
+  ClipboardList,
   QrCode,
   History,
   Settings,
@@ -89,6 +91,7 @@ const NAV_GROUPS: NavGroup[] = [
     section: "STAFF & IDENTITY",
     items: [
       { label: "All Employees", href: "/staff/employees", icon: IdCard },
+      { label: "Employee Activities", href: "/staff/activities", icon: ClipboardList },
       { label: "ID Cards & QR", href: "/staff/id-cards", icon: QrCode },
     ],
   },
@@ -115,6 +118,7 @@ const ROUTE_TITLES: Record<string, { parent: string; current: string }> = {
   "/loyalty/redemptions": { parent: "Bills & Loyalty", current: "Cash Redemption Review" },
   "/staff/employees": { parent: "Staff & Identity", current: "All Employees" },
   "/staff/employees/new": { parent: "Staff & Identity", current: "Add Employee & Live ID Preview" },
+  "/staff/activities": { parent: "Staff & Identity", current: "Employee Activities & Sales Log" },
   "/staff/id-cards": { parent: "Staff & Identity", current: "ID Cards & QR Management" },
   "/reports": { parent: "System", current: "Reports & Analytics Centre" },
   "/system/roles": { parent: "System", current: "Admin Roles & Permissions" },
@@ -127,6 +131,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [adminUser, setAdminUser] = useState<User | null>(null);
   const [liveCounts, setLiveCounts] = useState<Record<BadgeKey, number>>({
@@ -141,6 +146,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     if (!auth) return;
     return onAuthStateChanged(auth, (user) => {
       setAdminUser(user);
+      if (user) {
+        invalidateAllLiveCaches();
+      }
     });
   }, []);
 
@@ -362,14 +370,102 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <span className="hidden sm:inline">Verify Bills</span>
             </Link>
 
-            <Link
-              href="/bills/duplicates"
-              className="relative rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 transition-colors"
-              title="Alerts"
-            >
-              <Bell className="h-4 w-4" />
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#7B131E]" />
-            </Link>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setAlertsOpen((o) => !o)}
+                className="relative rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 transition-colors"
+                title="Live Notifications"
+              >
+                <Bell className="h-4 w-4" />
+                {liveCounts.pendingUsers +
+                  liveCounts.pendingBills +
+                  liveCounts.pendingRedemptions >
+                  0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#7B131E] text-white text-[10px] font-bold flex items-center justify-center">
+                    {liveCounts.pendingUsers +
+                      liveCounts.pendingBills +
+                      liveCounts.pendingRedemptions}
+                  </span>
+                )}
+              </button>
+
+              {alertsOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setAlertsOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-slate-200 shadow-2xl z-40 p-3 space-y-1.5">
+                    <div className="px-2 py-1 flex items-center justify-between border-b border-slate-100">
+                      <span className="text-xs font-bold text-slate-900">
+                        Live Action Notifications
+                      </span>
+                      <span className="text-[10px] font-semibold text-emerald-700">
+                        Real-time
+                      </span>
+                    </div>
+                    <Link
+                      href="/loyalty/redemptions"
+                      onClick={() => setAlertsOpen(false)}
+                      className="flex items-center justify-between rounded-xl px-2.5 py-2 hover:bg-slate-50 text-xs"
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-slate-800">
+                        <Banknote className="h-4 w-4 text-blue-600" />
+                        Cash Redemptions
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          liveCounts.pendingRedemptions > 0
+                            ? "bg-blue-100 text-blue-700"
+                            : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {liveCounts.pendingRedemptions} pending
+                      </span>
+                    </Link>
+                    <Link
+                      href="/bills/verification"
+                      onClick={() => setAlertsOpen(false)}
+                      className="flex items-center justify-between rounded-xl px-2.5 py-2 hover:bg-slate-50 text-xs"
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-slate-800">
+                        <FileCheck2 className="h-4 w-4 text-rose-600" />
+                        Bill Verifications
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          liveCounts.pendingBills > 0
+                            ? "bg-rose-100 text-rose-700"
+                            : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {liveCounts.pendingBills} pending
+                      </span>
+                    </Link>
+                    <Link
+                      href="/users/pending"
+                      onClick={() => setAlertsOpen(false)}
+                      className="flex items-center justify-between rounded-xl px-2.5 py-2 hover:bg-slate-50 text-xs"
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-slate-800">
+                        <UserCheck className="h-4 w-4 text-amber-600" />
+                        Plumber Approvals
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          liveCounts.pendingUsers > 0
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {liveCounts.pendingUsers} pending
+                      </span>
+                    </Link>
+                  </div>
+                </>
+              )}
+            </div>
 
             <button
               type="button"

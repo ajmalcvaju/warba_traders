@@ -23,10 +23,15 @@ class ProfileScreen extends ConsumerWidget {
     final notifications = ref.watch(liveNotificationsProvider).valueOrNull ?? const [];
     final unreadNotifications = notifications.where((n) => !n.read).length;
     final verifiedBillsCount = bills.where((b) => b.status == 'approved').length;
-    final memberId = profile != null
-        ? 'WT-PLB-${(profile.uid.length >= 6 ? profile.uid.substring(0, 6) : profile.uid).toUpperCase()}'
-        : 'WT-PLB-PENDING';
-    final displayName = profile?.fullName ?? 'WARBA Plumber';
+    final isMarketingStaff = profile?.isMarketingStaff ?? false;
+    final shortCode = profile != null
+        ? (profile.uid.length >= 6 ? profile.uid.substring(0, 6) : profile.uid)
+            .toUpperCase()
+        : 'PENDING';
+    final memberId =
+        '${isMarketingStaff ? 'WT-EMP' : 'WT-PLB'}-$shortCode';
+    final displayName = profile?.fullName ??
+        (isMarketingStaff ? 'WARBA Employee' : 'WARBA Plumber');
     final displayMobile = profile?.mobile ?? 'Signed-in account';
     final initials = displayName
         .trim()
@@ -139,8 +144,10 @@ class ProfileScreen extends ConsumerWidget {
                             const SizedBox(height: 6),
                             Row(
                               children: [
-                                const StatusPill(
-                                  label: 'Registered Plumber',
+                                StatusPill(
+                                  label: isMarketingStaff
+                                      ? 'Employee'
+                                      : 'Registered Plumber',
                                   fg: WarbaColors.info,
                                   bg: WarbaColors.infoSoft,
                                 ),
@@ -274,10 +281,25 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   const Divider(height: 1, indent: 68),
                   _ProfileMenuRow(
+                    icon: Icons.handyman_rounded,
+                    accent: const Color(0xFFD97706),
+                    softBg: const Color(0xFFFEF3C7),
+                    title: 'My Works & Portfolio',
+                    subtitle: 'Add & share your completed plumbing jobs',
+                    trailing: StatusPill(
+                      label:
+                          '${profile?.works.length ?? 0} ${(profile?.works.length ?? 0) == 1 ? 'Work' : 'Works'}',
+                      fg: const Color(0xFFB45309),
+                      bg: const Color(0xFFFEF3C7),
+                    ),
+                    onTap: () => context.push('/profile/works'),
+                  ),
+                  const Divider(height: 1, indent: 68),
+                  _ProfileMenuRow(
                     icon: Icons.badge_rounded,
                     accent: WarbaColors.primary,
                     softBg: WarbaColors.primarySoft,
-                    title: 'My Privilege Card',
+                    title: isMarketingStaff ? 'My ID Card' : 'My Privilege Card',
                     subtitle: 'Digital QR Card · $memberId',
                     trailing: const StatusPill(
                       label: 'Active',
@@ -306,29 +328,31 @@ class ProfileScreen extends ConsumerWidget {
                     subtitle: 'Points earned & payouts',
                     onTap: () => context.push('/rewards/history'),
                   ),
-                  const Divider(height: 1, indent: 68),
-                  _ProfileMenuRow(
-                    icon: Icons.receipt_long_rounded,
-                    accent: WarbaColors.warning,
-                    softBg: WarbaColors.warningSoft,
-                    title: 'Upload Purchase Bill',
-                    subtitle: 'Submit invoice for verification',
-                    onTap: () => context.go('/bills'),
-                  ),
-                  const Divider(height: 1, indent: 68),
-                  _ProfileMenuRow(
-                    icon: Icons.fact_check_outlined,
-                    accent: WarbaColors.plumbing,
-                    softBg: WarbaColors.plumbingSoft,
-                    title: 'Uploaded Bill History',
-                    subtitle: 'Approved, pending & rejected bills',
-                    trailing: StatusPill(
-                      label: '${bills.length} ${bills.length == 1 ? 'Bill' : 'Bills'}',
-                      fg: WarbaColors.info,
-                      bg: WarbaColors.infoSoft,
+                  if (!isMarketingStaff) ...[
+                    const Divider(height: 1, indent: 68),
+                    _ProfileMenuRow(
+                      icon: Icons.receipt_long_rounded,
+                      accent: WarbaColors.warning,
+                      softBg: WarbaColors.warningSoft,
+                      title: 'Upload Purchase Bill',
+                      subtitle: 'Submit invoice for verification',
+                      onTap: () => context.go('/bills'),
                     ),
-                    onTap: () => context.push('/bills/history'),
-                  ),
+                    const Divider(height: 1, indent: 68),
+                    _ProfileMenuRow(
+                      icon: Icons.fact_check_outlined,
+                      accent: WarbaColors.plumbing,
+                      softBg: WarbaColors.plumbingSoft,
+                      title: 'Uploaded Bill History',
+                      subtitle: 'Approved, pending & rejected bills',
+                      trailing: StatusPill(
+                        label: '${bills.length} ${bills.length == 1 ? 'Bill' : 'Bills'}',
+                        fg: WarbaColors.info,
+                        bg: WarbaColors.infoSoft,
+                      ),
+                      onTap: () => context.push('/bills/history'),
+                    ),
+                  ],
                   const Divider(height: 1, indent: 68),
                   _ProfileMenuRow(
                     icon: Icons.notifications_active_outlined,
