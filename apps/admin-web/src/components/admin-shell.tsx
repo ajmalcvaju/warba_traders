@@ -20,7 +20,6 @@ import {
   Package,
   Megaphone,
   FileCheck2,
-  ReceiptText,
   Wallet,
   Banknote,
   IdCard,
@@ -82,7 +81,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Invoice Verification", href: "/bills/verification", icon: FileCheck2, badgeKey: "pendingBills", badgeTone: "rose" },
       { label: "Duplicate Alerts", href: "/bills/duplicates", icon: AlertTriangle, badgeKey: "duplicateLocks", badgeTone: "rose" },
-      { label: "Billing Records", href: "/bills/records", icon: ReceiptText },
       { label: "Loyalty Wallets", href: "/loyalty/wallets", icon: Wallet },
       { label: "Cash Redemptions", href: "/loyalty/redemptions", icon: Banknote, badgeKey: "pendingRedemptions", badgeTone: "blue" },
     ],

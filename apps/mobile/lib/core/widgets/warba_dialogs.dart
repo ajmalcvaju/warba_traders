@@ -2,6 +2,50 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../app/theme.dart';
 
+/// Converts any raw backend / Firebase / platform exception text into a clean,
+/// user-friendly message so technical stack/SDK errors never appear in popups.
+String sanitizeWarbaMessage(
+  String raw, {
+  String fallback = 'Something went wrong. Please try again.',
+}) {
+  final text = raw.trim();
+  if (text.isEmpty) return fallback;
+  final lower = text.toLowerCase();
+  final looksTechnical = text.contains('[cloud_firestore/') ||
+      text.contains('[firebase_') ||
+      lower.contains('firebaseexception') ||
+      lower.contains('platformexception') ||
+      lower.contains('socketexception') ||
+      lower.contains('clientexception') ||
+      lower.contains('handshakeexception') ||
+      lower.contains('formatexception') ||
+      lower.contains('invalid-argument') ||
+      lower.contains('failed-precondition') ||
+      lower.contains('permission-denied') ||
+      lower.contains('unauthenticated') ||
+      lower.contains('deadline-exceeded') ||
+      lower.startsWith('exception:');
+
+  if (!looksTechnical) return text;
+
+  if (lower.contains('invalid-argument') ||
+      lower.contains('exceeds') ||
+      lower.contains('maximum size')) {
+    return 'The selected photos are too large to save together. Please select fewer photos or remove an older item and try again.';
+  }
+  if (lower.contains('permission-denied') || lower.contains('unauthenticated')) {
+    return 'Please sign in again or contact WARBA TRADERS support to complete this action.';
+  }
+  if (lower.contains('unavailable') ||
+      lower.contains('network') ||
+      lower.contains('socketexception') ||
+      lower.contains('clientexception') ||
+      lower.contains('deadline-exceeded')) {
+    return 'Unable to connect right now. Please check your internet connection and try again.';
+  }
+  return fallback;
+}
+
 /// Shows an attractive, smoothly animated WARBA TRADERS alert popup dialog.
 Future<void> showWarbaPopupDialog(
   BuildContext context, {
@@ -15,6 +59,7 @@ Future<void> showWarbaPopupDialog(
   String? secondaryLabel,
   VoidCallback? onSecondary,
 }) {
+  final cleanMessage = sanitizeWarbaMessage(message);
   HapticFeedback.mediumImpact();
   return showGeneralDialog<void>(
     context: context,
@@ -74,7 +119,7 @@ Future<void> showWarbaPopupDialog(
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        message,
+                        cleanMessage,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 13.5,

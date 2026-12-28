@@ -15,8 +15,12 @@ class RewardsScreen extends ConsumerWidget {
     final wallet =
         ref.watch(liveWalletProvider).valueOrNull ?? const LiveWalletState();
     final profile = ref.watch(liveUserProfileProvider).valueOrNull;
+    final isEmployee = profile?.isMarketingStaff ?? false;
     final liveTxs =
         ref.watch(liveTransactionsProvider).valueOrNull ?? const [];
+    final liveActivities = isEmployee
+        ? (ref.watch(liveEmployeeActivitiesProvider).valueOrNull ?? const [])
+        : const <LiveEmployeeActivityItem>[];
     final pts = wallet.availablePaise ~/ 100;
     return Scaffold(
       backgroundColor: WarbaColors.canvas,
@@ -49,14 +53,19 @@ class RewardsScreen extends ConsumerWidget {
               availablePaise: wallet.availablePaise,
               pendingPaise: wallet.pendingPaise,
               reservedPaise: wallet.reservedPaise,
-              subtitleText:
-                  '${profile?.fullName ?? 'WARBA Plumber'} · $pts pts (1% rate)',
+              subtitleText: (profile?.isMarketingStaff ?? false)
+                  ? '${profile?.fullName ?? 'WARBA Employee'} · $pts pts (0.25% rate)'
+                  : '${profile?.fullName ?? 'WARBA Plumber'} · $pts pts (1% rate)',
               progressLabel: wallet.availablePaise >= 50000
                   ? 'Cashout ready (₹500+ unlocked)'
                   : 'Min. cashout target: ₹500',
               progress: (wallet.availablePaise / 50000).clamp(0.0, 1.0),
               primaryLabel: 'Redeem Cash',
               secondaryLabel: 'Upload Bill',
+              showSecondaryButton: !(profile?.isMarketingStaff ?? false),
+              rewardRateBadge: (profile?.isMarketingStaff ?? false)
+                  ? '0.25% Reward'
+                  : '1% Reward',
               onPrimaryTap: () => context.push('/rewards/redeem'),
               onSecondaryTap: () => context.go('/bills'),
             ),
@@ -95,11 +104,11 @@ class RewardsScreen extends ConsumerWidget {
                   fg: WarbaColors.warning,
                   icon: Icons.schedule_rounded,
                 ),
-                const _RewardStatTile(
+                _RewardStatTile(
                   label: 'Earn Rate',
-                  customValue: '₹1 / ₹100',
+                  customValue: isEmployee ? '₹0.25 / ₹100' : '₹1 / ₹100',
                   bg: WarbaColors.toolsSoft,
-                  fg: Color(0xFF9A6B19),
+                  fg: const Color(0xFF9A6B19),
                   icon: Icons.percent_rounded,
                 ),
               ],
@@ -107,57 +116,190 @@ class RewardsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
 
-          StaggeredEntrance(
-            index: 2,
-            child: AnimatedPremiumCard(
-              padding: const EdgeInsets.all(16),
-              child: const Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('How it works',
-                          style: TextStyle(fontWeight: FontWeight.w800)),
-                      Text('3 Simple Steps',
-                          style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: WarbaColors.info)),
-                    ],
+          if (isEmployee) ...[
+            SectionHeader(
+              title: 'My Activities & Incentives',
+              actionLabel: '${liveActivities.length} Logged',
+              onAction: () {},
+            ),
+            const SizedBox(height: 10),
+            if (liveActivities.isEmpty)
+              AnimatedPremiumCard(
+                padding: const EdgeInsets.all(18),
+                borderRadius: BorderRadius.circular(18),
+                child: const Text(
+                  'No activities logged yet. Sales, unloading, and work incentives added by WARBA TRADERS Admin will appear here automatically.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: WarbaColors.inkSecondary),
+                ),
+              )
+            else
+              ...liveActivities.take(15).map((act) {
+                final hasReward = act.rewardPaise > 0;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AnimatedPremiumCard(
+                    padding: const EdgeInsets.all(14),
+                    borderRadius: BorderRadius.circular(18),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: hasReward
+                                ? WarbaColors.successSoft
+                                : WarbaColors.primarySoft,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            act.activityType.toLowerCase().contains('sales')
+                                ? Icons.trending_up_rounded
+                                : Icons.local_shipping_outlined,
+                            size: 20,
+                            color: hasReward
+                                ? WarbaColors.success
+                                : WarbaColors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  StatusPill(
+                                    label: act.activityType,
+                                    fg: WarbaColors.primary,
+                                    bg: WarbaColors.primarySoft,
+                                  ),
+                                  if (act.activityDate.isNotEmpty) ...[
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      act.activityDate,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: WarbaColors.inkMuted,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              if (act.narration.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  act.narration,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: WarbaColors.inkPrimary,
+                                  ),
+                                ),
+                              ],
+                              if (act.salesValuePaise > 0) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Sales Value: ${formatInrFromPaise(act.salesValuePaise)}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: WarbaColors.inkSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              hasReward
+                                  ? '+${formatInrFromPaise(act.rewardPaise, decimals: false)}'
+                                  : 'Logged',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: hasReward ? 14 : 11.5,
+                                color: hasReward
+                                    ? WarbaColors.success
+                                    : WarbaColors.inkMuted,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
+                              ),
+                            ),
+                            if (hasReward && act.walletCredited)
+                              const Text(
+                                'Credited',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: WarbaColors.success,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                  SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _StepMini(
-                          icon: Icons.storefront_rounded,
-                          label: 'Purchase from\nstore',
-                          bg: WarbaColors.primarySoft,
-                          fg: WarbaColors.primary,
+                );
+              }),
+          ] else
+            StaggeredEntrance(
+              index: 2,
+              child: AnimatedPremiumCard(
+                padding: const EdgeInsets.all(16),
+                child: const Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('How it works',
+                            style: TextStyle(fontWeight: FontWeight.w800)),
+                        Text('3 Simple Steps',
+                            style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: WarbaColors.info)),
+                      ],
+                    ),
+                    SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _StepMini(
+                            icon: Icons.storefront_rounded,
+                            label: 'Purchase from\nstore',
+                            bg: WarbaColors.primarySoft,
+                            fg: WarbaColors.primary,
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _StepMini(
-                          icon: Icons.description_outlined,
-                          label: 'Upload your\nbill',
-                          bg: WarbaColors.infoSoft,
-                          fg: WarbaColors.info,
+                        Expanded(
+                          child: _StepMini(
+                            icon: Icons.description_outlined,
+                            label: 'Upload your\nbill',
+                            bg: WarbaColors.infoSoft,
+                            fg: WarbaColors.info,
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _StepMini(
-                          icon: Icons.account_balance_wallet_outlined,
-                          label: 'Redeem as\ncash',
-                          bg: WarbaColors.successSoft,
-                          fg: WarbaColors.success,
+                        Expanded(
+                          child: _StepMini(
+                            icon: Icons.account_balance_wallet_outlined,
+                            label: 'Redeem as\ncash',
+                            bg: WarbaColors.successSoft,
+                            fg: WarbaColors.success,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
           const SizedBox(height: 20),
 
           SectionHeader(
@@ -171,14 +313,16 @@ class RewardsScreen extends ConsumerWidget {
             AnimatedPremiumCard(
               padding: const EdgeInsets.all(18),
               borderRadius: BorderRadius.circular(18),
-              child: const Text(
-                'No reward transactions yet. Upload a WARBA TRADERS ESTIMATE bill to earn 1% cash rewards.',
+              child: Text(
+                isEmployee
+                    ? 'No reward credits yet. Incentives credited by WARBA TRADERS Admin will appear here automatically.'
+                    : 'No reward transactions yet. Upload a WARBA TRADERS ESTIMATE bill to earn 1% cash rewards.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: WarbaColors.inkSecondary),
+                style: const TextStyle(fontSize: 12.5, color: WarbaColors.inkSecondary),
               ),
             )
           else
-            ...liveTxs.take(3).map((tx) {
+            ...liveTxs.take(5).map((tx) {
               final isCredit = tx.type == 'credit';
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -190,7 +334,9 @@ class RewardsScreen extends ConsumerWidget {
                                 '+${formatInrFromPaise(tx.amountPaise, decimals: false)}',
                             invoiceRef: tx.billNumber.isNotEmpty
                                 ? 'ESTIMATE #${tx.billNumber}'
-                                : tx.description,
+                                : (tx.subtitle.isNotEmpty
+                                    ? tx.subtitle
+                                    : tx.description),
                           )
                       : null,
                   padding: const EdgeInsets.all(14),
@@ -221,6 +367,12 @@ class RewardsScreen extends ConsumerWidget {
                                     fontWeight: FontWeight.w800, fontSize: 13)),
                             if (tx.billNumber.isNotEmpty)
                               Text('ESTIMATE #${tx.billNumber}',
+                                  style: const TextStyle(
+                                      fontSize: 11, color: WarbaColors.inkMuted))
+                            else if (tx.subtitle.isNotEmpty)
+                              Text(tx.subtitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                       fontSize: 11, color: WarbaColors.inkMuted)),
                           ],

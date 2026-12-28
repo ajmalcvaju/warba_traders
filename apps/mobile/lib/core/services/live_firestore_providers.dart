@@ -1,7 +1,30 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+String _friendlyBackendError(
+  Object err, {
+  String fallback = 'Something went wrong. Please try again.',
+}) {
+  final lower = err.toString().toLowerCase();
+  if (lower.contains('invalid-argument') ||
+      lower.contains('maximum size') ||
+      lower.contains('exceeds')) {
+    return 'The selected photos are too large to save together. Please use fewer photos or remove an older item and try again.';
+  }
+  if (lower.contains('permission-denied') || lower.contains('unauthenticated')) {
+    return 'Please sign in again or contact WARBA TRADERS support to complete this action.';
+  }
+  if (lower.contains('unavailable') ||
+      lower.contains('network') ||
+      lower.contains('socketexception') ||
+      lower.contains('deadline-exceeded')) {
+    return 'Unable to connect right now. Please check your internet connection and try again.';
+  }
+  return fallback;
+}
 
 bool get _firebaseReady => Firebase.apps.isNotEmpty;
 String? get _currentUid => _firebaseReady ? FirebaseAuth.instance.currentUser?.uid : null;
@@ -22,6 +45,13 @@ class LivePlumberWork {
   final String completedDate;
   final String description;
   final String photoUrl;
+  final List<String> photoUrls;
+
+  List<String> get allPhotos {
+    if (photoUrls.isNotEmpty) return photoUrls;
+    if (photoUrl.trim().isNotEmpty) return [photoUrl.trim()];
+    return const [];
+  }
 
   const LivePlumberWork({
     required this.id,
@@ -31,9 +61,20 @@ class LivePlumberWork {
     this.completedDate = '',
     this.description = '',
     this.photoUrl = '',
+    this.photoUrls = const [],
   });
 
   factory LivePlumberWork.fromMap(Map<String, dynamic> d) {
+    final single = ((d['photoUrl'] as String?) ?? '').trim();
+    final rawList = (d['photoUrls'] as List<dynamic>?)
+            ?.whereType<String>()
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    final combined = rawList.isNotEmpty
+        ? rawList
+        : (single.isNotEmpty ? [single] : const <String>[]);
     return LivePlumberWork(
       id: (d['id'] as String?) ?? '',
       title: (d['title'] as String?) ?? 'Plumbing Work',
@@ -41,19 +82,24 @@ class LivePlumberWork {
       location: (d['location'] as String?) ?? '',
       completedDate: (d['completedDate'] as String?) ?? '',
       description: (d['description'] as String?) ?? '',
-      photoUrl: (d['photoUrl'] as String?) ?? '',
+      photoUrl: combined.isNotEmpty ? combined.first : single,
+      photoUrls: combined,
     );
   }
 
-  Map<String, dynamic> toMap() => {
-        'id': id,
-        'title': title,
-        'category': category,
-        'location': location,
-        'completedDate': completedDate,
-        'description': description,
-        'photoUrl': photoUrl,
-      };
+  Map<String, dynamic> toMap() {
+    final photos = allPhotos;
+    return {
+      'id': id,
+      'title': title,
+      'category': category,
+      'location': location,
+      'completedDate': completedDate,
+      'description': description,
+      'photoUrl': photos.isNotEmpty ? photos.first : '',
+      'photoUrls': photos,
+    };
+  }
 }
 
 class LiveUserProfile {
@@ -386,24 +432,81 @@ class LiveTransactionItem {
   final String type; // 'credit' | 'debit'
   final int amountPaise;
   final String description;
+  final String subtitle;
   final String billNumber;
+  final DateTime? createdAt;
 
   const LiveTransactionItem({
     required this.id,
     required this.type,
     required this.amountPaise,
     required this.description,
+    this.subtitle = '',
     required this.billNumber,
+    this.createdAt,
   });
 
   factory LiveTransactionItem.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? {};
+    final rawType = ((d['type'] as String?) ?? 'credit').toLowerCase();
+    final normalizedType = rawType.contains('debit') ? 'debit' : 'credit';
+    final amt = (d['amountPaise'] as num?)?.toInt() ??
+        (d['rewardPaise'] as num?)?.toInt() ??
+        0;
+    final desc = (d['description'] as String?)?.trim().isNotEmpty == true
+        ? (d['description'] as String).trim()
+        : ((d['title'] as String?)?.trim().isNotEmpty == true
+            ? (d['title'] as String).trim()
+            : 'Loyalty transaction');
+    final sub = ((d['subtitle'] as String?) ?? '').trim();
+    final ts = d['createdAt'];
     return LiveTransactionItem(
       id: doc.id,
-      type: (d['type'] as String?) ?? 'credit',
-      amountPaise: (d['amountPaise'] as num?)?.toInt() ?? 0,
-      description: (d['description'] as String?) ?? 'Loyalty transaction',
+      type: normalizedType,
+      amountPaise: amt,
+      description: desc,
+      subtitle: sub,
       billNumber: (d['billNumber'] as String?) ?? '',
+      createdAt: ts is Timestamp ? ts.toDate() : null,
+    );
+  }
+}
+
+class LiveEmployeeActivityItem {
+  final String id;
+  final String activityType;
+  final String activityDate;
+  final String narration;
+  final int salesValuePaise;
+  final int rewardPaise;
+  final bool walletCredited;
+  final DateTime? createdAt;
+
+  const LiveEmployeeActivityItem({
+    required this.id,
+    required this.activityType,
+    required this.activityDate,
+    required this.narration,
+    required this.salesValuePaise,
+    required this.rewardPaise,
+    required this.walletCredited,
+    this.createdAt,
+  });
+
+  factory LiveEmployeeActivityItem.fromDoc(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final d = doc.data() ?? {};
+    final ts = d['createdAt'];
+    return LiveEmployeeActivityItem(
+      id: doc.id,
+      activityType: ((d['activityType'] as String?) ?? 'Activity').trim(),
+      activityDate: ((d['activityDate'] as String?) ?? '').trim(),
+      narration: ((d['narration'] as String?) ?? '').trim(),
+      salesValuePaise: (d['salesValuePaise'] as num?)?.toInt() ?? 0,
+      rewardPaise: (d['rewardPaise'] as num?)?.toInt() ?? 0,
+      walletCredited: d['walletCredited'] == true,
+      createdAt: ts is Timestamp ? ts.toDate() : null,
     );
   }
 }
@@ -446,7 +549,34 @@ final liveTransactionsProvider = StreamProvider<List<LiveTransactionItem>>((ref)
       .collection('loyaltyTransactions')
       .where('userId', isEqualTo: uid)
       .snapshots()
-      .map((snap) => snap.docs.map(LiveTransactionItem.fromDoc).toList());
+      .map((snap) {
+        final items = snap.docs.map(LiveTransactionItem.fromDoc).toList();
+        items.sort((a, b) {
+          final aMs = a.createdAt?.millisecondsSinceEpoch ?? 0;
+          final bMs = b.createdAt?.millisecondsSinceEpoch ?? 0;
+          return bMs.compareTo(aMs);
+        });
+        return items;
+      });
+});
+
+final liveEmployeeActivitiesProvider =
+    StreamProvider<List<LiveEmployeeActivityItem>>((ref) {
+  final uid = _watchUid(ref);
+  if (uid == null) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('employeeActivities')
+      .where('employeeUid', isEqualTo: uid)
+      .snapshots()
+      .map((snap) {
+        final items = snap.docs.map(LiveEmployeeActivityItem.fromDoc).toList();
+        items.sort((a, b) {
+          final aMs = a.createdAt?.millisecondsSinceEpoch ?? 0;
+          final bMs = b.createdAt?.millisecondsSinceEpoch ?? 0;
+          return bMs.compareTo(aMs);
+        });
+        return items;
+      });
 });
 
 final liveNotificationsProvider = StreamProvider<List<LiveNotificationItem>>((ref) {
@@ -614,7 +744,13 @@ class WarbaLiveActions {
       });
       return (ok: true, error: null);
     } catch (e) {
-      return (ok: false, error: e.toString());
+      return (
+        ok: false,
+        error: _friendlyBackendError(
+          e,
+          fallback: 'Could not submit your bill right now. Please try again.',
+        ),
+      );
     }
   }
 
@@ -647,7 +783,13 @@ class WarbaLiveActions {
       });
       return (ok: true, error: null);
     } catch (e) {
-      return (ok: false, error: e.toString());
+      return (
+        ok: false,
+        error: _friendlyBackendError(
+          e,
+          fallback: 'Could not submit cashout request right now. Please try again.',
+        ),
+      );
     }
   }
 
@@ -669,7 +811,13 @@ class WarbaLiveActions {
       });
       return (ok: true, error: null);
     } catch (e) {
-      return (ok: false, error: e.toString());
+      return (
+        ok: false,
+        error: _friendlyBackendError(
+          e,
+          fallback: 'Could not save payment method. Please try again.',
+        ),
+      );
     }
   }
 
@@ -685,7 +833,13 @@ class WarbaLiveActions {
       });
       return (ok: true, error: null);
     } catch (e) {
-      return (ok: false, error: e.toString());
+      return (
+        ok: false,
+        error: _friendlyBackendError(
+          e,
+          fallback: 'Could not update payment method. Please try again.',
+        ),
+      );
     }
   }
 
@@ -735,7 +889,13 @@ class WarbaLiveActions {
       } catch (_) {}
       return (ok: true, error: null);
     } catch (e) {
-      return (ok: false, error: e.toString());
+      return (
+        ok: false,
+        error: _friendlyBackendError(
+          e,
+          fallback: 'Could not update your profile right now. Please try again.',
+        ),
+      );
     }
   }
 
@@ -747,6 +907,14 @@ class WarbaLiveActions {
     final user = _firebaseReady ? FirebaseAuth.instance.currentUser : null;
     if (user == null) return (ok: false, error: 'Please sign in first.');
     final serialized = works.map((w) => w.toMap()).toList();
+    final payloadBytes = utf8.encode(jsonEncode(serialized)).length;
+    if (payloadBytes > 820000) {
+      return (
+        ok: false,
+        error:
+            'Your portfolio photos are too large to save together. Please select fewer photos or remove an older work and try again.',
+      );
+    }
     try {
       await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
         'works': serialized,
@@ -767,7 +935,13 @@ class WarbaLiveActions {
       } catch (_) {}
       return (ok: true, error: null);
     } catch (e) {
-      return (ok: false, error: e.toString());
+      return (
+        ok: false,
+        error: _friendlyBackendError(
+          e,
+          fallback: 'Could not save your work right now. Please try again.',
+        ),
+      );
     }
   }
 }

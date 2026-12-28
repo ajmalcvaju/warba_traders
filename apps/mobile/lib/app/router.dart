@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/motion/motion_system.dart';
+import '../core/services/live_firestore_providers.dart';
 import '../features/auth/presentation/account_status_screen.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
@@ -236,18 +237,19 @@ final GoRouter warbaRouter = GoRouter(
 );
 
 class _NavItemSpec {
+  final int branchIndex;
   final String label;
   final IconData icon;
   final IconData activeIcon;
-  const _NavItemSpec(this.label, this.icon, this.activeIcon);
+  const _NavItemSpec(this.branchIndex, this.label, this.icon, this.activeIcon);
 }
 
-const _navItems = [
-  _NavItemSpec('Home', Icons.home_outlined, Icons.home_rounded),
-  _NavItemSpec('Products', Icons.category_outlined, Icons.category_rounded),
-  _NavItemSpec('My Bills', Icons.receipt_long_outlined, Icons.receipt_long_rounded),
-  _NavItemSpec('Rewards', Icons.stars_outlined, Icons.stars_rounded),
-  _NavItemSpec('Profile', Icons.person_outline_rounded, Icons.person_rounded),
+const _allNavItems = [
+  _NavItemSpec(0, 'Home', Icons.home_outlined, Icons.home_rounded),
+  _NavItemSpec(1, 'Products', Icons.category_outlined, Icons.category_rounded),
+  _NavItemSpec(2, 'My Bills', Icons.receipt_long_outlined, Icons.receipt_long_rounded),
+  _NavItemSpec(3, 'Rewards', Icons.stars_outlined, Icons.stars_rounded),
+  _NavItemSpec(4, 'Profile', Icons.person_outline_rounded, Icons.person_rounded),
 ];
 
 class _FloatingWarbaBottomNavShell extends ConsumerWidget {
@@ -258,8 +260,19 @@ class _FloatingWarbaBottomNavShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final quality =
         resolveMotionQuality(context, ref.watch(motionQualityProvider));
-    final currentIndex = navigationShell.currentIndex;
-    final alignX = -1.0 + (currentIndex * (2.0 / (_navItems.length - 1)));
+    final isEmployee =
+        ref.watch(liveUserProfileProvider).valueOrNull?.isMarketingStaff ??
+            false;
+    final visibleItems = isEmployee
+        ? _allNavItems.where((item) => item.branchIndex != 2).toList()
+        : _allNavItems;
+    final currentBranch = navigationShell.currentIndex;
+    final activeVisualIndex = visibleItems
+        .indexWhere((item) => item.branchIndex == currentBranch)
+        .clamp(0, visibleItems.length - 1);
+    final alignX = visibleItems.length <= 1
+        ? 0.0
+        : -1.0 + (activeVisualIndex * (2.0 / (visibleItems.length - 1)));
 
     return Scaffold(
       extendBody: true,
@@ -293,7 +306,7 @@ class _FloatingWarbaBottomNavShell extends ConsumerWidget {
                       : const Duration(milliseconds: 240),
                   curve: MotionTokens.emphasized,
                   child: FractionallySizedBox(
-                    widthFactor: 1 / _navItems.length,
+                    widthFactor: 1 / visibleItems.length,
                     heightFactor: 1.0,
                     child: Container(
                       decoration: BoxDecoration(
@@ -311,17 +324,17 @@ class _FloatingWarbaBottomNavShell extends ConsumerWidget {
                   ),
                 ),
                 Row(
-                  children: List.generate(_navItems.length, (i) {
-                    final item = _navItems[i];
-                    final selected = i == currentIndex;
+                  children: List.generate(visibleItems.length, (i) {
+                    final item = visibleItems[i];
+                    final selected = i == activeVisualIndex;
                     return Expanded(
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () {
                           MotionTokens.selectionHaptic(quality);
                           navigationShell.goBranch(
-                            i,
-                            initialLocation: i == currentIndex,
+                            item.branchIndex,
+                            initialLocation: item.branchIndex == currentBranch,
                           );
                         },
                         child: Column(

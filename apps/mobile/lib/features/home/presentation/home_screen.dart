@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -69,6 +70,15 @@ class HomeScreen extends ConsumerWidget {
         .take(2)
         .map((s) => s[0].toUpperCase())
         .join();
+    final photoUrl = (profile?.photoUrl ?? '').trim();
+    ImageProvider? avatarProvider;
+    if (photoUrl.startsWith('http://') || photoUrl.startsWith('https://')) {
+      avatarProvider = NetworkImage(photoUrl);
+    } else if (photoUrl.startsWith('data:image') && photoUrl.contains(',')) {
+      try {
+        avatarProvider = MemoryImage(base64Decode(photoUrl.split(',').last));
+      } catch (_) {}
+    }
 
     final visibleBanners = liveBanners.where((b) {
       if (b.audience == 'employee') return isMarketingStaff;
@@ -153,14 +163,17 @@ class HomeScreen extends ConsumerWidget {
                             child: CircleAvatar(
                               radius: 19,
                               backgroundColor: WarbaColors.primary,
-                              child: Text(
-                                initials.isEmpty ? 'WT' : initials,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
+                              backgroundImage: avatarProvider,
+                              child: avatarProvider == null
+                                  ? Text(
+                                      initials.isEmpty ? 'WT' : initials,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    )
+                                  : null,
                             ),
                           ),
                         ],
@@ -212,12 +225,15 @@ class HomeScreen extends ConsumerWidget {
                         pendingPaise: wallet.pendingPaise,
                         reservedPaise: wallet.reservedPaise,
                         subtitleText: isMarketingStaff
-                            ? '0.25% loyalty cash on verified bills'
+                            ? '0.25% loyalty cash on verified sales & activities'
                             : 'Up to 1% loyalty cash on verified ESTIMATE bills',
                         progressLabel: wallet.availablePaise >= 50000
                             ? 'Cashout ready (₹500+ unlocked)'
                             : 'Min. cashout target: ₹500',
                         progress: (wallet.availablePaise / 50000).clamp(0.0, 1.0),
+                        showPrimaryButton: !isMarketingStaff,
+                        rewardRateBadge:
+                            isMarketingStaff ? '0.25% Reward' : '1% Reward',
                         onPrimaryTap: () => context.go('/bills'),
                         onSecondaryTap: () => context.push('/rewards/redeem'),
                       ),

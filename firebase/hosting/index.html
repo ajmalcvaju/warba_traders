@@ -470,56 +470,99 @@
       cursor: pointer;
     }
     .works-body {
-      padding: 16px;
+      padding: 12px 14px 14px;
       overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
+      flex: 1;
     }
-    .work-card {
-      border: 1px solid var(--border);
-      border-radius: 18px;
+    .works-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+    .work-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: 12px;
       overflow: hidden;
-      background: #FFFFFF;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-    }
-    .work-photo {
+      border: none;
+      background: #F1F5F9;
+      cursor: zoom-in;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+      padding: 0;
+      display: block;
       width: 100%;
-      height: 190px;
+    }
+    .work-tile:hover {
+      opacity: 0.92;
+    }
+    .work-tile:active {
+      transform: scale(0.96);
+    }
+    .work-tile-img {
+      width: 100%;
+      height: 100%;
       object-fit: cover;
       display: block;
-      cursor: zoom-in;
-      background: #F1F5F9;
     }
-    .work-info { padding: 13px 14px; text-align: left; }
-    .work-cat {
-      display: inline-block;
-      background: #FDF2F3;
-      color: var(--maroon);
-      border-radius: 999px;
-      padding: 3px 9px;
-      font-size: 10.5px;
-      font-weight: 800;
-    }
-    .work-title {
-      font-size: 15px;
-      font-weight: 900;
-      color: var(--ink);
-      margin-top: 6px;
-    }
-    .work-meta {
-      font-size: 11.5px;
-      color: var(--muted);
-      margin-top: 4px;
+    .work-tile-placeholder {
+      width: 100%;
+      height: 100%;
       display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      color: #94A3B8;
+      background: #F8FAFC;
     }
-    .work-desc {
+    .works-modal-ftr {
+      padding: 10px 16px 12px;
+      border-top: 1px solid #F1F5F9;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       font-size: 12px;
-      color: var(--ink-sec);
-      margin-top: 7px;
-      line-height: 1.45;
+      font-weight: 700;
+      color: #475569;
+      background: #FFFFFF;
+    }
+    .works-scroll-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: #334155;
+      font-weight: 700;
+    }
+    .works-scroll-hint svg {
+      color: var(--maroon);
+    }
+    .lb-thumbs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 6px 16px 2px;
+      justify-content: center;
+    }
+    .lb-thumb {
+      width: 46px;
+      height: 46px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid transparent;
+      padding: 0;
+      background: #0F172A;
+      cursor: pointer;
+      flex-shrink: 0;
+      opacity: 0.65;
+    }
+    .lb-thumb.active {
+      border-color: #E10615;
+      opacity: 1;
+    }
+    .lb-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
     .works-empty {
       text-align: center;
@@ -531,19 +574,131 @@
       position: fixed;
       inset: 0;
       z-index: 200;
-      background: rgba(2, 6, 23, 0.9);
+      background: rgba(2, 6, 23, 0.94);
       display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      cursor: zoom-out;
+      flex-direction: column;
+      justify-content: space-between;
     }
     .lightbox.open { display: flex; }
-    .lightbox img {
+    .lightbox-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      gap: 8px;
+      color: #FFFFFF;
+      z-index: 5;
+    }
+    .lightbox-counter {
+      font-size: 12px;
+      font-weight: 800;
+      color: rgba(255,255,255,0.85);
+      background: rgba(255,255,255,0.12);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+    .lightbox-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .lb-btn {
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.12);
+      color: #FFFFFF;
+      border-radius: 10px;
+      height: 34px;
+      min-width: 34px;
+      padding: 0 10px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lb-btn:hover { background: rgba(255,255,255,0.24); }
+    .lightbox-stage {
+      flex: 1;
+      position: relative;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 16px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .lightbox-stage img {
       max-width: 100%;
-      max-height: 90vh;
-      border-radius: 14px;
+      max-height: 68vh;
+      border-radius: 12px;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      transform-origin: center center;
+      transition: transform 0.2s ease;
+      cursor: zoom-in;
+      user-select: none;
+    }
+    .lightbox-stage img.zoomed {
+      cursor: zoom-out;
+    }
+    .lb-nav {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 6;
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.24);
+      background: rgba(15, 23, 42, 0.72);
+      color: #FFFFFF;
+      font-size: 20px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lb-nav.prev { left: 10px; }
+    .lb-nav.next { right: 10px; }
+    .lightbox-caption {
+      padding: 12px 16px 18px;
+      background: linear-gradient(180deg, rgba(2,6,23,0) 0%, rgba(2,6,23,0.92) 35%);
+      color: #FFFFFF;
+      text-align: left;
+      max-width: 520px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .lb-cat {
+      display: inline-block;
+      background: rgba(225, 6, 21, 0.22);
+      color: #FECDD3;
+      border: 1px solid rgba(254, 205, 211, 0.3);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .lb-title {
+      font-size: 15px;
+      font-weight: 900;
+      margin-top: 6px;
+      color: #FFFFFF;
+    }
+    .lb-meta {
+      font-size: 11.5px;
+      color: #CBD5E1;
+      margin-top: 3px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .lb-desc {
+      font-size: 12px;
+      color: #E2E8F0;
+      margin-top: 5px;
+      line-height: 1.45;
     }
 
     footer {
@@ -761,46 +916,85 @@
           &#9742; Confirm with Store Desk · 8089983111
         </a>
 
-        ${isPlumber ? `
+        ${isPlumber ? (() => {
+          const flatPhotos = [];
+          r.works.forEach((w, wIdx) => {
+            const list = Array.isArray(w.photoUrls) && w.photoUrls.length > 0
+              ? w.photoUrls
+              : (w.photoUrl ? [w.photoUrl] : []);
+            const valid = list.filter((u) => u && (u.startsWith("http") || u.startsWith("data:image")));
+            if (valid.length > 0) {
+              valid.forEach((url, pIdx) => {
+                flatPhotos.push({ workIdx: wIdx, photoIdx: pIdx, url, title: w.title || "Completed Work" });
+              });
+            } else {
+              flatPhotos.push({ workIdx: wIdx, photoIdx: 0, url: "", title: w.title || "Completed Work" });
+            }
+          });
+          const totalPhotos = flatPhotos.filter((p) => p.url).length;
+          const visibleCount = Math.min(20, flatPhotos.length);
+          return `
           <div class="works-overlay" id="works-overlay" role="dialog" aria-modal="true">
             <div class="works-modal">
               <div class="works-modal-hdr">
                 <div style="text-align:left;">
                   <div class="works-modal-title">${esc(r.fullName)} · Completed Works</div>
-                  <div class="works-modal-sub">${r.works.length} ${r.works.length === 1 ? "project" : "projects"} uploaded via WARBA TRADERS App</div>
+                  <div class="works-modal-sub">${r.works.length} ${r.works.length === 1 ? "project" : "projects"} · ${totalPhotos} ${totalPhotos === 1 ? "photo" : "photos"}</div>
                 </div>
                 <button type="button" class="works-close" id="works-close" aria-label="Close">&times;</button>
               </div>
               <div class="works-body" id="works-list">
-                ${r.works.length === 0 ? `
+                ${flatPhotos.length === 0 ? `
                   <div class="works-empty">
                     <div style="font-size:28px;margin-bottom:8px;">&#128295;</div>
                     <strong style="color:#0F172A;display:block;margin-bottom:4px;">No Works Uploaded Yet</strong>
                     ${esc(r.fullName)} hasn&apos;t added completed project photos to their portfolio yet.
                   </div>
-                ` : r.works.map((w) => `
-                  <div class="work-card">
-                    ${w.photoUrl && (w.photoUrl.startsWith("http") || w.photoUrl.startsWith("data:image"))
-                      ? `<img class="work-photo" src="${esc(w.photoUrl)}" alt="${esc(w.title)}" data-zoom-src="${esc(w.photoUrl)}" />`
-                      : ""}
-                    <div class="work-info">
-                      <span class="work-cat">${esc(w.category || "Plumbing")}</span>
-                      <div class="work-title">${esc(w.title || "Completed Work")}</div>
-                      <div class="work-meta">
-                        ${w.location ? `<span>&#128205; ${esc(w.location)}</span>` : ""}
-                        ${w.completedDate ? `<span>&#128197; ${esc(w.completedDate)}</span>` : ""}
-                      </div>
-                      ${w.description ? `<div class="work-desc">${esc(w.description)}</div>` : ""}
-                    </div>
+                ` : `
+                  <div class="works-grid">
+                    ${flatPhotos.map((item) => `
+                      <button type="button" class="work-tile" data-work-idx="${item.workIdx}" data-photo-idx="${item.photoIdx}" aria-label="Zoom ${esc(item.title)}">
+                        ${item.url
+                          ? `<img class="work-tile-img" src="${esc(item.url)}" alt="${esc(item.title)}" loading="lazy" />`
+                          : `<div class="work-tile-placeholder">&#128295;</div>`}
+                      </button>
+                    `).join("")}
                   </div>
-                `).join("")}
+                `}
               </div>
+              ${flatPhotos.length > 0 ? `
+                <div class="works-modal-ftr">
+                  <span class="works-scroll-hint">
+                    ${flatPhotos.length > 16 ? `
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                      Scroll for more
+                    ` : `Tap any photo to zoom`}
+                  </span>
+                  <span>1&ndash;${visibleCount} of ${flatPhotos.length}</span>
+                </div>
+              ` : ""}
             </div>
           </div>
-          <div class="lightbox" id="work-lightbox">
-            <img id="work-lightbox-img" src="" alt="Work photo preview" />
+          <div class="lightbox" id="work-lightbox" role="dialog" aria-modal="true">
+            <div class="lightbox-top">
+              <span class="lightbox-counter" id="lb-counter">1 / ${Math.max(1, totalPhotos)}</span>
+              <div class="lightbox-controls">
+                <button type="button" class="lb-btn" id="lb-zoom-out" aria-label="Zoom out">&minus;</button>
+                <button type="button" class="lb-btn" id="lb-zoom-reset" aria-label="Reset zoom" style="font-size:11px;">100%</button>
+                <button type="button" class="lb-btn" id="lb-zoom-in" aria-label="Zoom in">+</button>
+                <button type="button" class="lb-btn" id="lb-close" aria-label="Close">&times;</button>
+              </div>
+            </div>
+            <button type="button" class="lb-nav prev" id="lb-prev" aria-label="Previous photo">&#8249;</button>
+            <button type="button" class="lb-nav next" id="lb-next" aria-label="Next photo">&#8250;</button>
+            <div class="lightbox-stage" id="lb-stage">
+              <img id="work-lightbox-img" src="" alt="Work photo preview" />
+            </div>
+            <div class="lb-thumbs" id="lb-thumbs" style="display:none;"></div>
+            <div class="lightbox-caption" id="lb-caption"></div>
           </div>
-        ` : ""}
+        `;
+        })() : ""}
       `;
 
       const cardEl = document.getElementById("flip-card");
@@ -817,20 +1011,160 @@
       const worksClose = document.getElementById("works-close");
       const lightbox = document.getElementById("work-lightbox");
       const lightboxImg = document.getElementById("work-lightbox-img");
+      const lbStage = document.getElementById("lb-stage");
+      const lbCounter = document.getElementById("lb-counter");
+      const lbCaption = document.getElementById("lb-caption");
+      const lbThumbs = document.getElementById("lb-thumbs");
+      const lbZoomIn = document.getElementById("lb-zoom-in");
+      const lbZoomOut = document.getElementById("lb-zoom-out");
+      const lbZoomReset = document.getElementById("lb-zoom-reset");
+      const lbClose = document.getElementById("lb-close");
+      const lbPrev = document.getElementById("lb-prev");
+      const lbNext = document.getElementById("lb-next");
+
       if (showWorksBtn && worksOverlay) {
+        let currentIdx = 0;
+        let currentPhotoIdx = 0;
+        let zoomScale = 1;
+
+        const getPhotosForWork = (w) => {
+          const list = Array.isArray(w.photoUrls) && w.photoUrls.length > 0
+            ? w.photoUrls
+            : (w.photoUrl ? [w.photoUrl] : []);
+          return list.filter((u) => u && (u.startsWith("http") || u.startsWith("data:image")));
+        };
+
+        const applyZoom = (nextScale) => {
+          zoomScale = Math.min(3, Math.max(1, Number(nextScale.toFixed(2))));
+          if (lightboxImg) {
+            lightboxImg.style.transform = `scale(${zoomScale})`;
+            lightboxImg.classList.toggle("zoomed", zoomScale > 1);
+          }
+          if (lbZoomReset) {
+            lbZoomReset.textContent = `${Math.round(zoomScale * 100)}%`;
+          }
+        };
+
+        const renderLightboxPhoto = () => {
+          const w = r.works[currentIdx];
+          if (!w || !lightboxImg) return;
+          const photos = getPhotosForWork(w);
+          const hasPhoto = photos.length > 0;
+          if (hasPhoto) {
+            currentPhotoIdx = ((currentPhotoIdx % photos.length) + photos.length) % photos.length;
+            lightboxImg.src = photos[currentPhotoIdx];
+            lightboxImg.style.display = "block";
+          } else {
+            lightboxImg.src = "";
+            lightboxImg.style.display = "none";
+          }
+          if (lbCounter) {
+            lbCounter.textContent = photos.length > 1
+              ? `Work ${currentIdx + 1}/${r.works.length} · Photo ${currentPhotoIdx + 1}/${photos.length}`
+              : `${currentIdx + 1} / ${r.works.length}`;
+          }
+          const showArrows = r.works.length > 1 || photos.length > 1;
+          if (lbPrev) lbPrev.style.display = showArrows ? "flex" : "none";
+          if (lbNext) lbNext.style.display = showArrows ? "flex" : "none";
+          if (lbThumbs) {
+            if (photos.length > 1) {
+              lbThumbs.style.display = "flex";
+              lbThumbs.innerHTML = photos.map((p, i) => `
+                <button type="button" class="lb-thumb ${i === currentPhotoIdx ? "active" : ""}" data-thumb-idx="${i}">
+                  <img src="${esc(p)}" alt="Photo ${i + 1}" />
+                </button>
+              `).join("");
+              lbThumbs.querySelectorAll("[data-thumb-idx]").forEach((btn) => {
+                btn.addEventListener("click", (ev) => {
+                  ev.stopPropagation();
+                  currentPhotoIdx = Number(btn.getAttribute("data-thumb-idx") || "0");
+                  renderLightboxPhoto();
+                });
+              });
+            } else {
+              lbThumbs.style.display = "none";
+              lbThumbs.innerHTML = "";
+            }
+          }
+          applyZoom(1);
+        };
+
+        const openLightboxAt = (idx, photoIdx = 0) => {
+          if (!lightbox || !lightboxImg || r.works.length === 0) return;
+          currentIdx = ((idx % r.works.length) + r.works.length) % r.works.length;
+          currentPhotoIdx = photoIdx;
+          const w = r.works[currentIdx];
+          if (lbCaption) {
+            lbCaption.innerHTML = `
+              <span class="lb-cat">${esc(w.category || "Plumbing")}</span>
+              <div class="lb-title">${esc(w.title || "Completed Work")}</div>
+              <div class="lb-meta">
+                ${w.location ? `<span>&#128205; ${esc(w.location)}</span>` : ""}
+                ${w.completedDate ? `<span>&#128197; ${esc(w.completedDate)}</span>` : ""}
+              </div>
+              ${w.description ? `<div class="lb-desc">${esc(w.description)}</div>` : ""}
+            `;
+          }
+          renderLightboxPhoto();
+          lightbox.classList.add("open");
+        };
+
+        const stepLightbox = (delta) => {
+          const w = r.works[currentIdx];
+          const photos = w ? getPhotosForWork(w) : [];
+          if (photos.length > 1) {
+            const nextP = currentPhotoIdx + delta;
+            if (nextP >= 0 && nextP < photos.length) {
+              currentPhotoIdx = nextP;
+              renderLightboxPhoto();
+              return;
+            }
+          }
+          const nextWork = ((currentIdx + delta) % r.works.length + r.works.length) % r.works.length;
+          const nextPhotos = getPhotosForWork(r.works[nextWork]);
+          openLightboxAt(nextWork, delta < 0 && nextPhotos.length > 0 ? nextPhotos.length - 1 : 0);
+        };
+
         showWorksBtn.addEventListener("click", () => worksOverlay.classList.add("open"));
         worksClose?.addEventListener("click", () => worksOverlay.classList.remove("open"));
         worksOverlay.addEventListener("click", (ev) => {
           if (ev.target === worksOverlay) worksOverlay.classList.remove("open");
         });
-        worksOverlay.querySelectorAll("[data-zoom-src]").forEach((img) => {
-          img.addEventListener("click", () => {
-            if (!lightbox || !lightboxImg) return;
-            lightboxImg.src = img.getAttribute("data-zoom-src") || "";
-            lightbox.classList.add("open");
+        worksOverlay.querySelectorAll("[data-work-idx]").forEach((tile) => {
+          tile.addEventListener("click", () => {
+            const idx = Number(tile.getAttribute("data-work-idx") || "0");
+            const pIdx = Number(tile.getAttribute("data-photo-idx") || "0");
+            openLightboxAt(idx, pIdx);
           });
         });
-        lightbox?.addEventListener("click", () => lightbox.classList.remove("open"));
+        lightboxImg?.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          applyZoom(zoomScale > 1 ? 1 : 2.2);
+        });
+        lbZoomIn?.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          applyZoom(zoomScale + 0.5);
+        });
+        lbZoomOut?.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          applyZoom(zoomScale - 0.5);
+        });
+        lbZoomReset?.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          applyZoom(1);
+        });
+        lbPrev?.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          stepLightbox(-1);
+        });
+        lbNext?.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          stepLightbox(1);
+        });
+        lbClose?.addEventListener("click", () => lightbox?.classList.remove("open"));
+        lbStage?.addEventListener("click", (ev) => {
+          if (ev.target === lbStage) lightbox?.classList.remove("open");
+        });
       }
     }
 
@@ -867,15 +1201,25 @@
         const works = rawWorks
           .map((item) => item?.mapValue?.fields)
           .filter(Boolean)
-          .map((wf) => ({
-            id: wf.id?.stringValue || "",
-            title: wf.title?.stringValue || "Completed Work",
-            category: wf.category?.stringValue || "Plumbing & Pipes",
-            location: wf.location?.stringValue || "",
-            completedDate: wf.completedDate?.stringValue || "",
-            description: wf.description?.stringValue || "",
-            photoUrl: wf.photoUrl?.stringValue || "",
-          }));
+          .map((wf) => {
+            const rawUrls = Array.isArray(wf.photoUrls?.arrayValue?.values)
+              ? wf.photoUrls.arrayValue.values
+                  .map((v) => v?.stringValue || "")
+                  .filter(Boolean)
+              : [];
+            const singleUrl = wf.photoUrl?.stringValue || "";
+            const photoUrls = rawUrls.length > 0 ? rawUrls : (singleUrl ? [singleUrl] : []);
+            return {
+              id: wf.id?.stringValue || "",
+              title: wf.title?.stringValue || "Completed Work",
+              category: wf.category?.stringValue || "Plumbing & Pipes",
+              location: wf.location?.stringValue || "",
+              completedDate: wf.completedDate?.stringValue || "",
+              description: wf.description?.stringValue || "",
+              photoUrl: photoUrls[0] || singleUrl,
+              photoUrls,
+            };
+          });
         renderVerified({
           token,
           cardType,

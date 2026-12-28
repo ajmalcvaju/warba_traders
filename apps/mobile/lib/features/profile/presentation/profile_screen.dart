@@ -167,29 +167,31 @@ class ProfileScreen extends ConsumerWidget {
                   const Divider(height: 24),
                   Row(
                     children: [
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: WarbaColors.surfaceMuted,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Bills Verified',
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      color: WarbaColors.inkSecondary)),
-                              const SizedBox(height: 4),
-                              Text('$verifiedBillsCount',
-                                  style: const TextStyle(
-                                      fontSize: 20, fontWeight: FontWeight.w900)),
-                            ],
+                      if (!isMarketingStaff) ...[
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: WarbaColors.surfaceMuted,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('Bills Verified',
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: WarbaColors.inkSecondary)),
+                                const SizedBox(height: 4),
+                                Text('$verifiedBillsCount',
+                                    style: const TextStyle(
+                                        fontSize: 20, fontWeight: FontWeight.w900)),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
+                        const SizedBox(width: 10),
+                      ],
                       Expanded(
                         child: Container(
                           padding: const EdgeInsets.all(12),
@@ -279,21 +281,23 @@ class ProfileScreen extends ConsumerWidget {
                     subtitle: 'Photo, DOB, blood group & address',
                     onTap: () => context.push('/profile/edit'),
                   ),
-                  const Divider(height: 1, indent: 68),
-                  _ProfileMenuRow(
-                    icon: Icons.handyman_rounded,
-                    accent: const Color(0xFFD97706),
-                    softBg: const Color(0xFFFEF3C7),
-                    title: 'My Works & Portfolio',
-                    subtitle: 'Add & share your completed plumbing jobs',
-                    trailing: StatusPill(
-                      label:
-                          '${profile?.works.length ?? 0} ${(profile?.works.length ?? 0) == 1 ? 'Work' : 'Works'}',
-                      fg: const Color(0xFFB45309),
-                      bg: const Color(0xFFFEF3C7),
+                  if (!isMarketingStaff) ...[
+                    const Divider(height: 1, indent: 68),
+                    _ProfileMenuRow(
+                      icon: Icons.handyman_rounded,
+                      accent: const Color(0xFFD97706),
+                      softBg: const Color(0xFFFEF3C7),
+                      title: 'My Works & Portfolio',
+                      subtitle: 'Add & share your completed plumbing jobs',
+                      trailing: StatusPill(
+                        label:
+                            '${profile?.works.length ?? 0} ${(profile?.works.length ?? 0) == 1 ? 'Work' : 'Works'}',
+                        fg: const Color(0xFFB45309),
+                        bg: const Color(0xFFFEF3C7),
+                      ),
+                      onTap: () => context.push('/profile/works'),
                     ),
-                    onTap: () => context.push('/profile/works'),
-                  ),
+                  ],
                   const Divider(height: 1, indent: 68),
                   _ProfileMenuRow(
                     icon: Icons.badge_rounded,

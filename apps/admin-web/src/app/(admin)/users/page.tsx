@@ -73,6 +73,7 @@ export default function AllUsersPage() {
   const [users, setUsers] = useState<LiveUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [queryText, setQueryText] = useState("");
+  const [roleTab, setRoleTab] = useState<"plumber" | "employee" | "all">("plumber");
   const [statusFilter, setStatusFilter] = useState("all");
   const [notice, setNotice] = useState<string | null>(null);
   const [deletingUid, setDeletingUid] = useState<string | null>(null);
@@ -102,14 +103,31 @@ export default function AllUsersPage() {
     return () => unsub();
   }, []);
 
-  const filtered = users.filter((u) => {
+  const nonAdminUsers = users.filter((u) => {
+    const r = (u.role || "").toLowerCase();
+    return r !== "admin" && r !== "super_admin";
+  });
+  const plumberCount = nonAdminUsers.filter(
+    (u) => u.role !== "marketing_staff"
+  ).length;
+  const employeeCount = nonAdminUsers.filter(
+    (u) => u.role === "marketing_staff"
+  ).length;
+
+  const filtered = nonAdminUsers.filter((u) => {
+    const roleOk =
+      roleTab === "all"
+        ? true
+        : roleTab === "employee"
+          ? u.role === "marketing_staff"
+          : u.role !== "marketing_staff";
     const statusOk = statusFilter === "all" || u.status === statusFilter;
     const q = queryText.trim().toLowerCase();
     const qOk =
       !q ||
       (u.fullName || "").toLowerCase().includes(q) ||
       (u.mobile || "").toLowerCase().includes(q);
-    return statusOk && qOk;
+    return roleOk && statusOk && qOk;
   });
 
   const openCreateModal = () => {
@@ -254,15 +272,16 @@ export default function AllUsersPage() {
     <div>
       <DevModeBanner />
       <PageHeader
-        title="All Registered Plumbers"
-        description="Live directory of WARBA TRADERS plumbers synced from Firebase Authentication & Firestore."
+        title="All Plumbers & Employees"
+        description="View and manage Registered Plumbers and approved WARBA TRADERS Employees separately."
         actions={
-          <div className="flex items-center gap-2.5">
-            <Badge variant="brand">{users.length} Registered Plumbers</Badge>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <Badge variant="brand">{plumberCount} Plumbers</Badge>
+            <Badge variant="info">{employeeCount} Employees</Badge>
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B131E] hover:bg-[#961926] text-white px-4 py-2 text-xs font-semibold shadow-sm transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B131E] hover:bg-[#961926] text-white px-4 py-2 text-xs font-semibold shadow-sm transition-colors cursor-pointer"
             >
               <UserPlus className="h-4 w-4" />
               Register Plumber
@@ -270,6 +289,42 @@ export default function AllUsersPage() {
           </div>
         }
       />
+
+      {/* Plumbers vs Employees Separate Tabs */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {(
+          [
+            { id: "plumber", label: "Registered Plumbers", count: plumberCount },
+            { id: "employee", label: "Employees", count: employeeCount },
+            { id: "all", label: "All Users", count: nonAdminUsers.length },
+          ] as const
+        ).map((tab) => {
+          const active = roleTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setRoleTab(tab.id)}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold border transition-all cursor-pointer ${
+                active
+                  ? "bg-[#7B131E] text-white border-[#7B131E] shadow-xs"
+                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                  active
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {notice && (
         <div className="mb-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-semibold text-emerald-800 flex items-center justify-between">

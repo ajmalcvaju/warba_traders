@@ -72,14 +72,21 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
 
     final text = caption.toString();
     try {
-      final bytes = _decodeDataUrl(work.photoUrl);
-      if (bytes != null && bytes.isNotEmpty) {
-        final dir = await getTemporaryDirectory();
-        final file = File(
-          '${dir.path}/warba_work_${work.id.isNotEmpty ? work.id : DateTime.now().millisecondsSinceEpoch}.jpg',
-        );
-        await file.writeAsBytes(bytes, flush: true);
-        await Share.shareXFiles([XFile(file.path)], text: text);
+      final dir = await getTemporaryDirectory();
+      final xFiles = <XFile>[];
+      final photos = work.allPhotos;
+      for (int i = 0; i < photos.length; i++) {
+        final bytes = _decodeDataUrl(photos[i]);
+        if (bytes != null && bytes.isNotEmpty) {
+          final file = File(
+            '${dir.path}/warba_work_${work.id.isNotEmpty ? work.id : DateTime.now().millisecondsSinceEpoch}_$i.jpg',
+          );
+          await file.writeAsBytes(bytes, flush: true);
+          xFiles.add(XFile(file.path));
+        }
+      }
+      if (xFiles.isNotEmpty) {
+        await Share.shareXFiles(xFiles, text: text);
         return;
       }
       await Share.share(text);
@@ -132,7 +139,9 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
     );
     final descCtrl = TextEditingController(text: existing?.description ?? '');
     String category = existing?.category ?? _categories.first;
-    String photoUrl = existing?.photoUrl ?? '';
+    final List<String> photoUrls =
+        List<String>.from(existing?.allPhotos ?? const <String>[]);
+    const int maxPhotosPerWork = 6;
     bool sheetSaving = false;
 
     await showModalBottomSheet<void>(
@@ -144,27 +153,81 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          final photoProvider = _imageProviderFor(photoUrl);
+          final photoProviders = photoUrls
+              .map(_imageProviderFor)
+              .whereType<ImageProvider>()
+              .toList();
 
-          Future<void> pickPhoto(ImageSource source) async {
+          Future<void> captureCameraPhoto() async {
+            if (photoUrls.length >= maxPhotosPerWork) {
+              showWarbaPopupDialog(
+                ctx,
+                title: 'Photo Limit Reached',
+                message: 'You can add up to $maxPhotosPerWork photos per work.',
+                icon: Icons.photo_library_outlined,
+                accentColor: WarbaColors.warning,
+                accentSoftColor: WarbaColors.warningSoft,
+              );
+              return;
+            }
             try {
               final picked = await _picker.pickImage(
-                source: source,
-                imageQuality: 70,
-                maxWidth: 900,
+                source: ImageSource.camera,
+                imageQuality: 48,
+                maxWidth: 640,
               );
               if (picked == null) return;
               final bytes = await picked.readAsBytes();
               setSheetState(() {
-                photoUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+                photoUrls.add('data:image/jpeg;base64,${base64Encode(bytes)}');
               });
             } catch (_) {
               if (!mounted) return;
               showWarbaPopupDialog(
                 context,
                 title: 'Photo Unavailable',
-                message: 'Could not open camera or gallery. Please check permissions.',
+                message: 'Could not open camera. Please check permissions.',
                 icon: Icons.photo_camera_outlined,
+              );
+            }
+          }
+
+          Future<void> pickMultipleFromGallery() async {
+            final remaining = maxPhotosPerWork - photoUrls.length;
+            if (remaining <= 0) {
+              showWarbaPopupDialog(
+                ctx,
+                title: 'Photo Limit Reached',
+                message: 'You can add up to $maxPhotosPerWork photos per work.',
+                icon: Icons.photo_library_outlined,
+                accentColor: WarbaColors.warning,
+                accentSoftColor: WarbaColors.warningSoft,
+              );
+              return;
+            }
+            try {
+              final pickedList = await _picker.pickMultiImage(
+                imageQuality: 48,
+                maxWidth: 640,
+              );
+              if (pickedList.isEmpty) return;
+              final encoded = <String>[];
+              for (final picked in pickedList.take(remaining)) {
+                final bytes = await picked.readAsBytes();
+                encoded.add('data:image/jpeg;base64,${base64Encode(bytes)}');
+              }
+              if (encoded.isNotEmpty) {
+                setSheetState(() {
+                  photoUrls.addAll(encoded);
+                });
+              }
+            } catch (_) {
+              if (!mounted) return;
+              showWarbaPopupDialog(
+                context,
+                title: 'Photo Unavailable',
+                message: 'Could not open gallery. Please check permissions.',
+                icon: Icons.photo_library_outlined,
               );
             }
           }
@@ -210,48 +273,104 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Work Photo Picker + Preview
-                    if (photoProvider != null) ...[
-                      Stack(
-                        children: [
-                          GestureDetector(
-                            onTap: () => showWarbaImagePreviewDialog(
-                              context,
-                              images: [photoProvider],
-                              title: titleCtrl.text.trim().isEmpty
-                                  ? 'Work Photo Preview'
-                                  : titleCtrl.text.trim(),
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
-                              child: Image(
-                                image: photoProvider,
-                                width: double.infinity,
-                                height: 168,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
+                    // Multi-Photo Picker + Thumbnail Strip
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Work Photos',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: WarbaColors.inkSecondary,
                           ),
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: GestureDetector(
-                              onTap: () => setSheetState(() => photoUrl = ''),
-                              child: Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: const BoxDecoration(
-                                  color: WarbaColors.danger,
-                                  shape: BoxShape.circle,
+                        ),
+                        StatusPill(
+                          label: '${photoUrls.length} / $maxPhotosPerWork Photos',
+                          fg: WarbaColors.primary,
+                          bg: WarbaColors.primarySoft,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (photoProviders.isNotEmpty) ...[
+                      SizedBox(
+                        height: 98,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: photoUrls.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (_, idx) {
+                            final prov = _imageProviderFor(photoUrls[idx]);
+                            if (prov == null) return const SizedBox.shrink();
+                            return Stack(
+                              children: [
+                                GestureDetector(
+                                  onTap: () => showWarbaImagePreviewDialog(
+                                    context,
+                                    images: photoProviders,
+                                    title: titleCtrl.text.trim().isEmpty
+                                        ? 'Work Photos (${photoProviders.length})'
+                                        : titleCtrl.text.trim(),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: Image(
+                                      image: prov,
+                                      width: 98,
+                                      height: 98,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
                                 ),
-                                child: const Icon(
-                                  Icons.close_rounded,
-                                  color: Colors.white,
-                                  size: 16,
+                                if (idx == 0)
+                                  Positioned(
+                                    left: 5,
+                                    bottom: 5,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.68),
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: const Text(
+                                        'Cover',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                Positioned(
+                                  top: 4,
+                                  right: 4,
+                                  child: GestureDetector(
+                                    onTap: () => setSheetState(
+                                      () => photoUrls.removeAt(idx),
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: const BoxDecoration(
+                                        color: WarbaColors.danger,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.close_rounded,
+                                        color: Colors.white,
+                                        size: 13,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ),
-                        ],
+                              ],
+                            );
+                          },
+                        ),
                       ),
                       const SizedBox(height: 10),
                     ],
@@ -259,7 +378,7 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () => pickPhoto(ImageSource.camera),
+                            onPressed: captureCameraPhoto,
                             icon: const Icon(Icons.camera_alt_outlined, size: 17),
                             label: const Text(
                               'Capture Photo',
@@ -270,11 +389,11 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () => pickPhoto(ImageSource.gallery),
+                            onPressed: pickMultipleFromGallery,
                             icon: const Icon(Icons.photo_library_outlined,
                                 size: 17),
                             label: const Text(
-                              'From Gallery',
+                              'Add Photos',
                               style: TextStyle(fontSize: 12.5),
                             ),
                           ),
@@ -422,7 +541,8 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
                           location: locationCtrl.text.trim(),
                           completedDate: dateCtrl.text.trim(),
                           description: descCtrl.text.trim(),
-                          photoUrl: photoUrl,
+                          photoUrl: photoUrls.isNotEmpty ? photoUrls.first : '',
+                          photoUrls: List<String>.from(photoUrls),
                         );
                         final updated = existing == null
                             ? [newWork, ...currentWorks]
@@ -617,13 +737,21 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (imgProvider != null)
+                      if (imgProvider != null) ...[
                         GestureDetector(
-                          onTap: () => showWarbaImagePreviewDialog(
-                            context,
-                            images: [imgProvider],
-                            title: work.title,
-                          ),
+                          onTap: () {
+                            final allProviders = work.allPhotos
+                                .map(_imageProviderFor)
+                                .whereType<ImageProvider>()
+                                .toList();
+                            showWarbaImagePreviewDialog(
+                              context,
+                              images: allProviders.isNotEmpty
+                                  ? allProviders
+                                  : [imgProvider],
+                              title: work.title,
+                            );
+                          },
                           child: ClipRRect(
                             borderRadius: const BorderRadius.vertical(
                               top: Radius.circular(21),
@@ -645,6 +773,40 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
                                     bg: Colors.white.withValues(alpha: 0.94),
                                   ),
                                 ),
+                                if (work.allPhotos.length > 1)
+                                  Positioned(
+                                    top: 10,
+                                    right: 10,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.7),
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.collections_outlined,
+                                            size: 12,
+                                            color: Colors.white,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            '${work.allPhotos.length} Photos',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 Positioned(
                                   bottom: 10,
                                   right: 10,
@@ -682,6 +844,47 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
                             ),
                           ),
                         ),
+                        if (work.allPhotos.length > 1)
+                          SizedBox(
+                            height: 62,
+                            child: ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                              scrollDirection: Axis.horizontal,
+                              itemCount: work.allPhotos.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: 6),
+                              itemBuilder: (_, photoIdx) {
+                                final thumbProv =
+                                    _imageProviderFor(work.allPhotos[photoIdx]);
+                                if (thumbProv == null) {
+                                  return const SizedBox.shrink();
+                                }
+                                return GestureDetector(
+                                  onTap: () {
+                                    final allProviders = work.allPhotos
+                                        .map(_imageProviderFor)
+                                        .whereType<ImageProvider>()
+                                        .toList();
+                                    showWarbaImagePreviewDialog(
+                                      context,
+                                      images: allProviders,
+                                      title: work.title,
+                                    );
+                                  },
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Image(
+                                      image: thumbProv,
+                                      width: 54,
+                                      height: 54,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                      ],
                       Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(

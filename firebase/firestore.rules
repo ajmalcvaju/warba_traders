@@ -158,7 +158,8 @@ service cloud.firestore {
     }
 
     match /employeeActivities/{activityId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin() || (isSignedIn() && resource.data.employeeUid == request.auth.uid);
+      allow write: if isAdmin();
     }
 
     // Unified Digital Cards (Plumber Privilege Cards & Employee ID Cards)

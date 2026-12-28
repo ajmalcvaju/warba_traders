@@ -327,6 +327,9 @@ class AnimatedWalletCard extends ConsumerStatefulWidget {
   final double progress;
   final String primaryLabel;
   final String secondaryLabel;
+  final bool showPrimaryButton;
+  final bool showSecondaryButton;
+  final String rewardRateBadge;
   final VoidCallback onPrimaryTap;
   final VoidCallback onSecondaryTap;
 
@@ -341,6 +344,9 @@ class AnimatedWalletCard extends ConsumerStatefulWidget {
     required this.progress,
     this.primaryLabel = 'Upload Bill',
     this.secondaryLabel = 'Redeem Cash',
+    this.showPrimaryButton = true,
+    this.showSecondaryButton = true,
+    this.rewardRateBadge = '1% Reward',
     required this.onPrimaryTap,
     required this.onSecondaryTap,
   });
@@ -474,9 +480,9 @@ class _AnimatedWalletCardState extends ConsumerState<AnimatedWalletCard>
                                 const Icon(Icons.workspace_premium_rounded,
                                     size: 13, color: Color(0xFF3E2600)),
                                 const SizedBox(width: 4),
-                                const Text(
-                                  '1% Reward',
-                                  style: TextStyle(
+                                Text(
+                                  widget.rewardRateBadge,
+                                  style: const TextStyle(
                                     color: Color(0xFF3E2600),
                                     fontSize: 11,
                                     fontWeight: FontWeight.w800,
@@ -597,54 +603,57 @@ class _AnimatedWalletCardState extends ConsumerState<AnimatedWalletCard>
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: () {
-                              MotionTokens.lightHaptic(quality);
-                              widget.onPrimaryTap();
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: WarbaColors.primary,
-                              minimumSize: const Size.fromHeight(44),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(13),
+                        if (widget.showPrimaryButton)
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                MotionTokens.lightHaptic(quality);
+                                widget.onPrimaryTap();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: WarbaColors.primary,
+                                minimumSize: const Size.fromHeight(44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                              ),
+                              icon: const Icon(Icons.receipt_long_rounded, size: 17),
+                              label: Text(
+                                widget.primaryLabel,
+                                style: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w800),
                               ),
                             ),
-                            icon: const Icon(Icons.receipt_long_rounded, size: 17),
-                            label: Text(
-                              widget.primaryLabel,
-                              style: const TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.w800),
-                            ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              MotionTokens.lightHaptic(quality);
-                              widget.onSecondaryTap();
-                            },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(44),
-                              side: BorderSide(
-                                  color: WarbaColors.gold.withValues(alpha: 0.85)),
-                              backgroundColor: Colors.white.withValues(alpha: 0.09),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(13),
+                        if (widget.showPrimaryButton && widget.showSecondaryButton)
+                          const SizedBox(width: 10),
+                        if (widget.showSecondaryButton)
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                MotionTokens.lightHaptic(quality);
+                                widget.onSecondaryTap();
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(44),
+                                side: BorderSide(
+                                    color: WarbaColors.gold.withValues(alpha: 0.85)),
+                                backgroundColor: Colors.white.withValues(alpha: 0.09),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                              ),
+                              icon: const Icon(Icons.account_balance_wallet_outlined,
+                                  size: 17, color: WarbaColors.gold),
+                              label: Text(
+                                widget.secondaryLabel,
+                                style: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w800),
                               ),
                             ),
-                            icon: const Icon(Icons.account_balance_wallet_outlined,
-                                size: 17, color: WarbaColors.gold),
-                            label: Text(
-                              widget.secondaryLabel,
-                              style: const TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.w800),
-                            ),
                           ),
-                        ),
                       ],
                     ),
                   ],
