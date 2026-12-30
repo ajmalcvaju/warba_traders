@@ -7,12 +7,16 @@ import {
   Phone,
   ReceiptText,
   ShieldCheck,
+  Trash2,
   User,
   X,
 } from "lucide-react";
 import { Badge, Card, DevModeBanner, PageHeader } from "@/components/ui/primitives";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { ImagePreviewModal } from "@/components/ui/image-preview-modal";
+import { SuccessModal } from "@/components/ui/success-modal";
 import {
+  deleteInvoiceLockServerSide,
   subscribeLiveInvoiceLocks,
   subscribeLiveInvoices,
   subscribeLiveUsers,
@@ -30,6 +34,13 @@ export default function DuplicateAlertsPage() {
   const [selectedLock, setSelectedLock] = useState<LiveInvoiceLockRecord | null>(
     null
   );
+  const [deleteTarget, setDeleteTarget] = useState<LiveInvoiceLockRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [successMsg, setSuccessMsg] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [previewTitle, setPreviewTitle] = useState("Image Preview");
 
@@ -58,6 +69,30 @@ export default function DuplicateAlertsPage() {
     for (const inv of invoices) map.set(inv.id, inv);
     return map;
   }, [invoices]);
+
+  // Group raw Firestore lock keys (WARBA_EST_*, OCR_*, IMG_*) into 1 clean row per bill
+  const groupedLocks = useMemo(() => {
+    const byBill = new Map<string, LiveInvoiceLockRecord>();
+    for (const l of locks) {
+      const key =
+        (l.billNumber && l.billNumber.trim().toUpperCase()) ||
+        (l.invoiceId && l.invoiceId.trim()) ||
+        l.id;
+      const existing = byBill.get(key);
+      if (!existing) {
+        byBill.set(key, l);
+      } else if (
+        l.id.startsWith("WARBA_EST_") &&
+        !existing.id.startsWith("WARBA_EST_")
+      ) {
+        // Prefer canonical WARBA_EST_* lock as the primary display key
+        byBill.set(key, l);
+      }
+    }
+    return Array.from(byBill.values()).sort((a, b) =>
+      (b.billNumber || b.id).localeCompare(a.billNumber || a.id)
+    );
+  }, [locks]);
 
   const selectedUser = selectedLock ? userByUid.get(selectedLock.userId) : undefined;
   const selectedInvoice = selectedLock
@@ -94,20 +129,55 @@ export default function DuplicateAlertsPage() {
     return parts.length > 0 ? parts.join(", ") : "Not provided";
   };
 
+  const confirmDeleteLock = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setErrorMsg(null);
+    const res = await deleteInvoiceLockServerSide(deleteTarget.id, true);
+    setDeleting(false);
+    if (res.ok) {
+      const removedSet = new Set(res.deletedIds ?? [deleteTarget.id]);
+      setLocks((prev) => prev.filter((row) => !removedSet.has(row.id)));
+      if (selectedLock && removedSet.has(selectedLock.id)) {
+        setSelectedLock(null);
+      }
+      setSuccessMsg({
+        title: "Duplicate Lock Deleted Successfully",
+        description: `Removed ${res.deletedCount ?? 1} lock key(s) for Bill #${deleteTarget.billNumber} from Firestore /invoiceRegistry.`,
+      });
+    } else {
+      setErrorMsg(res.error || "Failed to delete duplicate lock.");
+    }
+    setDeleteTarget(null);
+  };
+
   return (
     <div>
       <DevModeBanner />
       <PageHeader
         title="Duplicate Invoice Protection Registry"
-        description="Live canonical Bill No, OCR, and Image locks in Firestore /invoiceRegistry — click any row to inspect the plumber who uploaded the bill."
-        actions={<Badge variant="success">{locks.length} Protected Bill Locks</Badge>}
+        description="One clean record per protected ESTIMATE bill (OCR & photo hash locks are enforced automatically in the background)."
+        actions={<Badge variant="success">{groupedLocks.length} Protected Bills</Badge>}
       />
+
+      {errorMsg && (
+        <div className="mb-4 rounded-xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs font-semibold text-rose-800 flex items-center justify-between">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="hover:underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <Card className="p-10 text-center text-xs text-slate-500">
           Loading live invoice lock registry...
         </Card>
-      ) : locks.length === 0 ? (
+      ) : groupedLocks.length === 0 ? (
         <Card className="p-12 text-center">
           <ShieldCheck className="h-8 w-8 text-emerald-500 mx-auto mb-2" />
           <p className="text-sm font-semibold text-slate-700">
@@ -132,7 +202,7 @@ export default function DuplicateAlertsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {locks.map((l) => {
+                {groupedLocks.map((l) => {
                   const plumber = userByUid.get(l.userId);
                   const inv = invoiceById.get(l.invoiceId);
                   const displayName =
@@ -163,14 +233,25 @@ export default function DuplicateAlertsPage() {
                         <Badge variant="success">Locked Against Duplicates</Badge>
                       </td>
                       <td className="px-5 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedLock(l)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 text-xs font-semibold text-indigo-700"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          View Plumber
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedLock(l)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 text-xs font-semibold text-indigo-700 cursor-pointer"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            View Plumber
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(l)}
+                            title="Delete duplicate lock"
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 text-xs font-semibold text-rose-700 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -384,6 +465,29 @@ export default function DuplicateAlertsPage() {
         src={previewSrc}
         title={previewTitle}
         onClose={() => setPreviewSrc(null)}
+      />
+
+      <ConfirmModal
+        open={deleteTarget !== null}
+        tone="danger"
+        title="Delete Duplicate Bill Lock?"
+        description={
+          deleteTarget
+            ? `Remove Bill #${deleteTarget.billNumber} (${deleteTarget.id}) and all its related OCR / Image lock keys from /invoiceRegistry? This allows the bill to be uploaded again if needed.`
+            : ""
+        }
+        confirmLabel="Delete Lock(s)"
+        cancelLabel="Cancel"
+        loading={deleting}
+        onConfirm={() => void confirmDeleteLock()}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      <SuccessModal
+        open={successMsg !== null}
+        title={successMsg?.title ?? "Done Successfully"}
+        description={successMsg?.description ?? ""}
+        onClose={() => setSuccessMsg(null)}
       />
     </div>
   );

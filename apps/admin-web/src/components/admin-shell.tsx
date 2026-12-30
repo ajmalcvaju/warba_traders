@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
@@ -8,15 +8,25 @@ import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase";
 import {
   invalidateAllLiveCaches,
   prefetchAdminCoreData,
+  subscribeLiveEmployees,
   subscribeLiveUsers,
   subscribeLiveInvoices,
   subscribeLiveInvoiceLocks,
   subscribeLiveRedemptions,
+  type LiveEmployeeRecord,
+  type LiveUserRecord,
 } from "@/lib/firestore-live";
+import {
+  buildBirthdayDirectory,
+  readBirthdayPopupPref,
+  saveBirthdayPopupPref,
+  type BirthdayPerson,
+} from "@/lib/birthdays";
 import {
   LayoutDashboard,
   UserCheck,
   Users,
+  Cake,
   Package,
   Megaphone,
   FileCheck2,
@@ -34,15 +44,21 @@ import {
   AlertTriangle,
   Menu,
   X,
+  Clock,
+  MessageCircle,
+  Phone,
+  Sparkles,
 } from "lucide-react";
 import { WarbaLogo } from "./warba-logo";
-import { cn } from "@/lib/utils";
+import { BirthdayGreetingModal } from "./birthday-greeting-modal";
+import { cn, getInitials } from "@/lib/utils";
 
 type BadgeKey =
   | "pendingUsers"
   | "pendingBills"
   | "duplicateLocks"
-  | "pendingRedemptions";
+  | "pendingRedemptions"
+  | "birthdaysToday";
 
 interface NavItem {
   label: string;
@@ -67,6 +83,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Pending Approvals", href: "/users/pending", icon: UserCheck, badgeKey: "pendingUsers", badgeTone: "amber" },
       { label: "All Users", href: "/users", icon: Users },
+      { label: "Birthdays", href: "/birthdays", icon: Cake, badgeKey: "birthdaysToday", badgeTone: "rose" },
     ],
   },
   {
@@ -106,6 +123,7 @@ const ROUTE_TITLES: Record<string, { parent: string; current: string }> = {
   "/dashboard": { parent: "Overview", current: "Business Dashboard" },
   "/users/pending": { parent: "Customers & Plumbers", current: "Pending User Approvals" },
   "/users": { parent: "Customers & Plumbers", current: "All Users & Profile" },
+  "/birthdays": { parent: "Customers & Plumbers", current: "Birthdays & Celebrations" },
   "/catalogue/products": { parent: "Catalogue & Marketing", current: "Product Catalogue" },
   "/catalogue/products/new": { parent: "Catalogue", current: "Add / Edit Product" },
   "/marketing/banners": { parent: "Catalogue & Marketing", current: "Banners & Mobile Home Builder" },
@@ -132,12 +150,68 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [adminUser, setAdminUser] = useState<User | null>(null);
+  const [allUsers, setAllUsers] = useState<LiveUserRecord[]>([]);
+  const [allEmployees, setAllEmployees] = useState<LiveEmployeeRecord[]>([]);
+  const [birthdayPopupOpen, setBirthdayPopupOpen] = useState(false);
+  const [greetingModalPerson, setGreetingModalPerson] =
+    useState<BirthdayPerson | null>(null);
   const [liveCounts, setLiveCounts] = useState<Record<BadgeKey, number>>({
     pendingUsers: 0,
     pendingBills: 0,
     duplicateLocks: 0,
     pendingRedemptions: 0,
+    birthdaysToday: 0,
   });
+
+  const todayBirthdays = useMemo<BirthdayPerson[]>(
+    () => buildBirthdayDirectory(allUsers, allEmployees).filter((p) => p.isToday),
+    [allUsers, allEmployees]
+  );
+
+  useEffect(() => {
+    setLiveCounts((prev) =>
+      prev.birthdaysToday === todayBirthdays.length
+        ? prev
+        : { ...prev, birthdaysToday: todayBirthdays.length }
+    );
+  }, [todayBirthdays.length]);
+
+  useEffect(() => {
+    if (todayBirthdays.length === 0) {
+      setBirthdayPopupOpen(false);
+      return;
+    }
+    const pref = readBirthdayPopupPref();
+    if (pref.dismissed) return;
+
+    const now = Date.now();
+    if (!pref.remindAfterMs || now >= pref.remindAfterMs) {
+      setBirthdayPopupOpen(true);
+      return;
+    }
+
+    const delayMs = pref.remindAfterMs - now;
+    const timer = window.setTimeout(() => {
+      const latestPref = readBirthdayPopupPref();
+      if (!latestPref.dismissed) {
+        setBirthdayPopupOpen(true);
+      }
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [todayBirthdays.length]);
+
+  const handleRemindBirthdayIn1Hr = () => {
+    saveBirthdayPopupPref({
+      dismissed: false,
+      remindAfterMs: Date.now() + 60 * 60 * 1000,
+    });
+    setBirthdayPopupOpen(false);
+  };
+
+  const handleDismissBirthdayToday = () => {
+    saveBirthdayPopupPref({ dismissed: true });
+    setBirthdayPopupOpen(false);
+  };
 
   useEffect(() => {
     const { auth } = getFirebaseClient();
@@ -152,9 +226,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const u1 = subscribeLiveUsers(
-      (rows) =>
-        setLiveCounts((prev) => ({ ...prev, pendingUsers: rows.length })),
-      true
+      (rows) => {
+        setAllUsers(rows);
+        setLiveCounts((prev) => ({
+          ...prev,
+          pendingUsers: rows.filter((r) => r.status === "pending").length,
+        }));
+      },
+      false
     );
     const u2 = subscribeLiveInvoices((rows) =>
       setLiveCounts((prev) => ({
@@ -162,21 +241,31 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         pendingBills: rows.filter((r) => r.status === "pending_review").length,
       }))
     );
-    const u3 = subscribeLiveInvoiceLocks((rows) =>
-      setLiveCounts((prev) => ({ ...prev, duplicateLocks: rows.length }))
-    );
+    const u3 = subscribeLiveInvoiceLocks((rows) => {
+      const uniqueBills = new Set(
+        rows.map(
+          (r) =>
+            (r.billNumber && r.billNumber.trim().toUpperCase()) ||
+            (r.invoiceId && r.invoiceId.trim()) ||
+            r.id
+        )
+      );
+      setLiveCounts((prev) => ({ ...prev, duplicateLocks: uniqueBills.size }));
+    });
     const u4 = subscribeLiveRedemptions((rows) =>
       setLiveCounts((prev) => ({
         ...prev,
         pendingRedemptions: rows.filter((r) => r.status === "pending").length,
       }))
     );
+    const u5 = subscribeLiveEmployees((rows) => setAllEmployees(rows));
     prefetchAdminCoreData();
     return () => {
       u1();
       u2();
       u3();
       u4();
+      u5();
     };
   }, []);
 
@@ -215,6 +304,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={true}
                   onClick={() => setMobileOpen(false)}
                   title={collapsed ? item.label : undefined}
                   className={cn(
@@ -378,12 +468,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 <Bell className="h-4 w-4" />
                 {liveCounts.pendingUsers +
                   liveCounts.pendingBills +
-                  liveCounts.pendingRedemptions >
+                  liveCounts.pendingRedemptions +
+                  liveCounts.birthdaysToday >
                   0 && (
                   <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#7B131E] text-white text-[10px] font-bold flex items-center justify-center">
                     {liveCounts.pendingUsers +
                       liveCounts.pendingBills +
-                      liveCounts.pendingRedemptions}
+                      liveCounts.pendingRedemptions +
+                      liveCounts.birthdaysToday}
                   </span>
                 )}
               </button>
@@ -460,6 +552,25 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                         {liveCounts.pendingUsers} pending
                       </span>
                     </Link>
+                    <Link
+                      href="/birthdays"
+                      onClick={() => setAlertsOpen(false)}
+                      className="flex items-center justify-between rounded-xl px-2.5 py-2 hover:bg-slate-50 text-xs"
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-slate-800">
+                        <Cake className="h-4 w-4 text-[#7B131E]" />
+                        Birthdays Today
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          liveCounts.birthdaysToday > 0
+                            ? "bg-rose-100 text-[#7B131E]"
+                            : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {liveCounts.birthdaysToday} today
+                      </span>
+                    </Link>
                   </div>
                 </>
               )}
@@ -490,6 +601,151 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+
+      {/* Today's Birthday Reminder Popup Modal */}
+      {birthdayPopupOpen && todayBirthdays.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[3px]"
+            onClick={handleRemindBirthdayIn1Hr}
+          />
+          <div className="relative z-10 w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-rose-100 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="bg-gradient-to-r from-[#7B131E] via-[#961926] to-[#5A050C] px-6 py-5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                  <Cake className="h-6 w-6 text-amber-300" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold tracking-tight">
+                    Today&apos;s Birthdays at WARBA TRADERS!
+                  </h3>
+                  <p className="text-xs text-rose-100 mt-0.5">
+                    {todayBirthdays.length}{" "}
+                    {todayBirthdays.length === 1 ? "person is" : "people are"}{" "}
+                    celebrating their birthday today
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleRemindBirthdayIn1Hr}
+                aria-label="Close"
+                className="rounded-xl p-1.5 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 max-h-[52vh] overflow-y-auto space-y-2.5">
+              {todayBirthdays.map((p) => (
+                <div
+                  key={p.key}
+                  className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {p.photoUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={p.photoUrl}
+                        alt={p.fullName}
+                        className="h-11 w-11 rounded-full object-cover object-top border-2 border-[#7B131E] shrink-0"
+                      />
+                    ) : (
+                      <div className="h-11 w-11 rounded-full bg-[#7B131E] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                        {getInitials(p.fullName)}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 truncate">
+                        {p.fullName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                        <span className="font-semibold text-[#7B131E]">
+                          {p.roleLabel}
+                        </span>
+                        {p.turningAge !== null && (
+                          <span>· Turns {p.turningAge}</span>
+                        )}
+                        {p.phone && <span className="font-mono">· {p.phone}</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBirthdayPopupOpen(false);
+                        setGreetingModalPerson(p);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#7B131E] hover:bg-[#961926] text-white px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Card
+                    </button>
+                    {p.whatsappWishUrl && (
+                      <a
+                        href={p.whatsappWishUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 text-[11px] font-semibold"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        Wish
+                      </a>
+                    )}
+                    {p.phone && (
+                      <a
+                        href={`tel:${p.phone}`}
+                        className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 p-1.5"
+                        title="Call"
+                      >
+                        <Phone className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="px-5 py-4 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+              <Link
+                href="/birthdays"
+                onClick={() => setBirthdayPopupOpen(false)}
+                className="text-xs font-bold text-[#7B131E] hover:underline text-center sm:text-left"
+              >
+                View All Birthdays &rarr;
+              </Link>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleRemindBirthdayIn1Hr}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  Remind After 1 Hr
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDismissBirthdayToday}
+                  className="flex-1 sm:flex-none rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Don&apos;t Show Again
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <BirthdayGreetingModal
+        person={greetingModalPerson}
+        onClose={() => setGreetingModalPerson(null)}
+      />
     </div>
   );
 }

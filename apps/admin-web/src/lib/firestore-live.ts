@@ -927,6 +927,42 @@ export async function createLiveEmployee(
   }
 }
 
+export async function deleteInvoiceLockServerSide(
+  id: string,
+  deleteRelated = true
+): Promise<{ ok: boolean; deletedCount?: number; deletedIds?: string[]; error?: string }> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(
+      `/api/admin/invoices/locks?id=${encodeURIComponent(id)}&deleteRelated=${deleteRelated ? "true" : "false"}`,
+      {
+        method: "DELETE",
+        headers,
+      }
+    );
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      deletedCount?: number;
+      deletedIds?: string[];
+      error?: string;
+    };
+    if (res.ok) {
+      invalidateLiveCache("invoiceLocks", "auditLogs");
+      return {
+        ok: true,
+        deletedCount: json.deletedCount,
+        deletedIds: json.deletedIds,
+      };
+    }
+    return { ok: false, error: json.error || "Failed to delete duplicate lock." };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to delete duplicate lock.",
+    };
+  }
+}
+
 export function subscribeLiveInvoiceLocks(
   onData: (rows: LiveInvoiceLockRecord[]) => void
 ): Unsubscribe {
@@ -947,15 +983,31 @@ export function subscribeLiveInvoiceLocks(
  */
 export function prefetchAdminCoreData(): void {
   void fetchLiveBusinessSettings();
+  void fetchEmployeeActivitiesServerSide(false);
   const warmSubs = [
     subscribeLiveProducts(() => {}),
     subscribeLiveBanners(() => {}),
     subscribeLiveWallets(() => {}),
     subscribeLiveEmployees(() => {}),
+    subscribeLiveAuditLogs(() => {}),
   ];
   setTimeout(() => {
     warmSubs.forEach((unsub) => unsub());
   }, 4000);
+}
+
+let cachedEmployeeActivities: {
+  data: LiveEmployeeActivityRecord[];
+  updatedAt: number;
+} | null = null;
+let inFlightEmployeeActivities: Promise<{
+  ok: boolean;
+  activities: LiveEmployeeActivityRecord[];
+  error?: string;
+}> | null = null;
+
+export function invalidateEmployeeActivitiesCache(): void {
+  cachedEmployeeActivities = null;
 }
 
 export interface LiveEmployeeActivityRecord {
@@ -975,32 +1027,59 @@ export interface LiveEmployeeActivityRecord {
   createdAtSeconds?: number;
 }
 
-export async function fetchEmployeeActivitiesServerSide(): Promise<{
+export async function fetchEmployeeActivitiesServerSide(
+  force = false
+): Promise<{
   ok: boolean;
   activities: LiveEmployeeActivityRecord[];
   error?: string;
 }> {
-  try {
-    const headers = await getAdminAuthHeaders();
-    const res = await fetch("/api/admin/employees/activities", {
-      method: "GET",
-      headers,
-    });
-    const json = (await res.json().catch(() => ({}))) as {
-      ok?: boolean;
-      activities?: LiveEmployeeActivityRecord[];
-      error?: string;
-    };
-    return res.ok
-      ? { ok: true, activities: json.activities ?? [] }
-      : { ok: false, activities: [], error: json.error || "Failed to load activities." };
-  } catch (err) {
-    return {
-      ok: false,
-      activities: [],
-      error: err instanceof Error ? err.message : "Failed to load activities.",
-    };
+  if (
+    !force &&
+    cachedEmployeeActivities &&
+    Date.now() - cachedEmployeeActivities.updatedAt < 15000
+  ) {
+    return { ok: true, activities: cachedEmployeeActivities.data };
   }
+  if (!force && inFlightEmployeeActivities) {
+    return inFlightEmployeeActivities;
+  }
+
+  const req = (async () => {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch("/api/admin/employees/activities", {
+        method: "GET",
+        headers,
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        activities?: LiveEmployeeActivityRecord[];
+        error?: string;
+      };
+      if (res.ok) {
+        const list = json.activities ?? [];
+        cachedEmployeeActivities = { data: list, updatedAt: Date.now() };
+        return { ok: true, activities: list };
+      }
+      return {
+        ok: false,
+        activities: cachedEmployeeActivities?.data ?? [],
+        error: json.error || "Failed to load activities.",
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        activities: cachedEmployeeActivities?.data ?? [],
+        error: err instanceof Error ? err.message : "Failed to load activities.",
+      };
+    } finally {
+      inFlightEmployeeActivities = null;
+    }
+  })();
+
+  inFlightEmployeeActivities = req;
+  return req;
 }
 
 export async function createEmployeeActivityServerSide(payload: {
@@ -1030,6 +1109,7 @@ export async function createEmployeeActivityServerSide(payload: {
       error?: string;
     };
     if (res.ok) {
+      invalidateEmployeeActivitiesCache();
       invalidateLiveCache("wallets", "auditLogs");
       return { ok: true, id: json.id, walletCredited: json.walletCredited };
     }
@@ -1038,6 +1118,61 @@ export async function createEmployeeActivityServerSide(payload: {
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Failed to log activity.",
+    };
+  }
+}
+
+export async function splitEmployeeIncentiveServerSide(payload: {
+  totalAmountPaise: number;
+  splitMode: "equal_pool" | "per_person";
+  targetScope: "all" | "selected" | "all_except";
+  activityDate: string;
+  narration: string;
+  recipients: {
+    employeeId: string;
+    employeeUid?: string;
+    employeeName: string;
+    employeeCode: string;
+  }[];
+}): Promise<{
+  ok: boolean;
+  recipientCount?: number;
+  creditedCount?: number;
+  totalDistributedPaise?: number;
+  perPersonPaise?: number;
+  error?: string;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch("/api/admin/employees/activities/split", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(payload),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      recipientCount?: number;
+      creditedCount?: number;
+      totalDistributedPaise?: number;
+      perPersonPaise?: number;
+      error?: string;
+    };
+    if (res.ok) {
+      invalidateEmployeeActivitiesCache();
+      invalidateLiveCache("wallets", "auditLogs");
+      return {
+        ok: true,
+        recipientCount: json.recipientCount,
+        creditedCount: json.creditedCount,
+        totalDistributedPaise: json.totalDistributedPaise,
+        perPersonPaise: json.perPersonPaise,
+      };
+    }
+    return { ok: false, error: json.error || "Failed to split incentive." };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Failed to split incentive.",
     };
   }
 }

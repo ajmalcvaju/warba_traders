@@ -37,15 +37,21 @@ class _RedeemCashScreenState extends ConsumerState<RedeemCashScreen> {
   void _confirmRedemption(LiveUserProfile? profile) {
     final wallet =
         ref.read(liveWalletProvider).valueOrNull ?? const LiveWalletState();
-    final availableRupees = wallet.availablePaise ~/ 100;
+    final pendingRequestedPaise =
+        ref.read(livePendingRedemptionPaiseProvider).valueOrNull ?? 0;
+    final withdrawablePaise =
+        (wallet.availablePaise - pendingRequestedPaise).clamp(0, wallet.availablePaise);
+    final withdrawableRupees = withdrawablePaise ~/ 100;
+    final pendingReqRupees = pendingRequestedPaise ~/ 100;
     final amount = int.tryParse(_amountCtrl.text.trim()) ?? 0;
     if (amount < 500) {
       setState(() => _validationError = 'Minimum cash redemption is ₹500.');
       return;
     }
-    if (amount > availableRupees) {
-      setState(() => _validationError =
-          'Amount exceeds your available balance (₹$availableRupees).');
+    if (amount > withdrawableRupees) {
+      setState(() => _validationError = pendingReqRupees > 0
+          ? 'You already requested ₹$pendingReqRupees (pending). Remaining withdrawable balance is ₹$withdrawableRupees.'
+          : 'Amount exceeds your available balance (₹$withdrawableRupees).');
       return;
     }
     if (amount % 100 != 0) {
@@ -55,7 +61,10 @@ class _RedeemCashScreenState extends ConsumerState<RedeemCashScreen> {
     setState(() => _validationError = null);
 
     final hasSavedUpi = profile?.hasPayoutMethod ?? false;
-    final useUpi = hasSavedUpi && _selectedMethod == 'upi';
+    final effectiveMethod = hasSavedUpi
+        ? (_userPickedMethod ? _selectedMethod : 'upi')
+        : 'store';
+    final useUpi = effectiveMethod == 'upi';
     final channelTitle = useUpi
         ? '${profile!.payoutPlatform} · ${profile.payoutMobile}'
         : 'Cash at Store (Pullaloor Counter)';
@@ -149,7 +158,7 @@ class _RedeemCashScreenState extends ConsumerState<RedeemCashScreen> {
                   return;
                 }
                 final remainingPaise =
-                    (wallet.availablePaise - (amount * 100)).clamp(0, wallet.availablePaise);
+                    (withdrawablePaise - (amount * 100)).clamp(0, withdrawablePaise);
                 final refId =
                     'RED-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
                 context.push(
@@ -174,8 +183,14 @@ class _RedeemCashScreenState extends ConsumerState<RedeemCashScreen> {
     final profile = ref.watch(liveUserProfileProvider).valueOrNull;
     final wallet =
         ref.watch(liveWalletProvider).valueOrNull ?? const LiveWalletState();
+    final pendingRequestedPaise =
+        ref.watch(livePendingRedemptionPaiseProvider).valueOrNull ?? 0;
 
-    final availableRupees = wallet.availablePaise ~/ 100;
+    final withdrawablePaise =
+        (wallet.availablePaise - pendingRequestedPaise).clamp(0, wallet.availablePaise);
+    final walletRupees = wallet.availablePaise ~/ 100;
+    final pendingReqRupees = pendingRequestedPaise ~/ 100;
+    final availableRupees = withdrawablePaise ~/ 100;
     final pendingRupees = wallet.pendingPaise ~/ 100;
     final maxMultiple100 = (availableRupees ~/ 100) * 100;
 
@@ -241,7 +256,7 @@ class _RedeemCashScreenState extends ConsumerState<RedeemCashScreen> {
                 ),
                 const SizedBox(height: 8),
                 AnimatedCounter(
-                  valuePaise: wallet.availablePaise,
+                  valuePaise: withdrawablePaise,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 32,
@@ -252,9 +267,16 @@ class _RedeemCashScreenState extends ConsumerState<RedeemCashScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Pending verification: ₹$pendingRupees',
+                    Flexible(
+                      child: Text(
+                        pendingReqRupees > 0
+                            ? 'Wallet: ₹$walletRupees · Pending request: ₹$pendingReqRupees'
+                            : 'Pending verification: ₹$pendingRupees',
                         style: const TextStyle(
-                            color: Colors.white70, fontSize: 12)),
+                            color: Colors.white70, fontSize: 12),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     const Text('1 pt = ₹1',
                         style: TextStyle(
                             color: Colors.white,
@@ -265,6 +287,41 @@ class _RedeemCashScreenState extends ConsumerState<RedeemCashScreen> {
               ],
             ),
           ),
+          if (pendingReqRupees > 0) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: WarbaColors.warningSoft,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: WarbaColors.warning.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.lock_clock_rounded,
+                    size: 18,
+                    color: WarbaColors.warning,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '₹$pendingReqRupees is reserved for your pending cashout request(s). Remaining withdrawable balance: ₹$availableRupees. If a request is rejected, its amount is automatically released back.',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: WarbaColors.inkPrimary,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
 
           AnimatedPremiumCard(

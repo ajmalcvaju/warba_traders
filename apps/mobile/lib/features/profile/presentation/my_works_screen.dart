@@ -173,7 +173,7 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
             try {
               final picked = await _picker.pickImage(
                 source: ImageSource.camera,
-                imageQuality: 48,
+                imageQuality: 42,
                 maxWidth: 640,
               );
               if (picked == null) return;
@@ -207,7 +207,7 @@ class _MyWorksScreenState extends ConsumerState<MyWorksScreen> {
             }
             try {
               final pickedList = await _picker.pickMultiImage(
-                imageQuality: 48,
+                imageQuality: 42,
                 maxWidth: 640,
               );
               if (pickedList.isEmpty) return;

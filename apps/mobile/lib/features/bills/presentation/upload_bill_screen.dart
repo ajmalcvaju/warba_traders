@@ -76,8 +76,8 @@ class _UploadBillScreenState extends ConsumerState<UploadBillScreen> {
     try {
       final picked = await _picker.pickImage(
         source: ImageSource.camera,
-        imageQuality: 92,
-        maxWidth: 2000,
+        imageQuality: 60,
+        maxWidth: 1280,
       );
       if (picked == null) return;
       await _addPickedFiles([picked]);
@@ -95,8 +95,8 @@ class _UploadBillScreenState extends ConsumerState<UploadBillScreen> {
   Future<void> _pickMultipleGalleryPages() async {
     try {
       final pickedList = await _picker.pickMultiImage(
-        imageQuality: 92,
-        maxWidth: 2000,
+        imageQuality: 60,
+        maxWidth: 1280,
       );
       if (pickedList.isEmpty) return;
       await _addPickedFiles(pickedList);

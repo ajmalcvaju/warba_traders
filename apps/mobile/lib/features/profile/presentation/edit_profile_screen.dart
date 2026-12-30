@@ -77,9 +77,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     try {
       final picked = await _picker.pickImage(
         source: source,
-        maxWidth: 480,
-        maxHeight: 480,
-        imageQuality: 72,
+        maxWidth: 360,
+        maxHeight: 360,
+        imageQuality: 45,
       );
       if (picked == null) return;
       final bytes = await picked.readAsBytes();

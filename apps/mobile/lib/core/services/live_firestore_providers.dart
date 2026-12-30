@@ -560,6 +560,26 @@ final liveTransactionsProvider = StreamProvider<List<LiveTransactionItem>>((ref)
       });
 });
 
+final livePendingRedemptionPaiseProvider = StreamProvider<int>((ref) {
+  final uid = _watchUid(ref);
+  if (uid == null) return Stream.value(0);
+  return FirebaseFirestore.instance
+      .collection('cashRedemptionRequests')
+      .where('userId', isEqualTo: uid)
+      .snapshots()
+      .map((snap) {
+        int pendingPaise = 0;
+        for (final doc in snap.docs) {
+          final d = doc.data();
+          final status = ((d['status'] as String?) ?? '').trim().toLowerCase();
+          if (status == 'pending') {
+            pendingPaise += (d['amountPaise'] as num?)?.toInt() ?? 0;
+          }
+        }
+        return pendingPaise;
+      });
+});
+
 final liveEmployeeActivitiesProvider =
     StreamProvider<List<LiveEmployeeActivityItem>>((ref) {
   final uid = _watchUid(ref);
@@ -765,6 +785,42 @@ class WarbaLiveActions {
       return (ok: false, error: 'Please sign in first to request a cash payout.');
     }
     try {
+      // Authoritative live check: block requesting more than (wallet available - pending requests)
+      // Rejected requests are automatically excluded because their status != 'pending'.
+      final walletSnap = await FirebaseFirestore.instance
+          .collection('loyaltyWallets')
+          .doc(user.uid)
+          .get();
+      final availablePaise =
+          (walletSnap.data()?['availablePaise'] as num?)?.toInt() ?? 0;
+
+      final reqSnap = await FirebaseFirestore.instance
+          .collection('cashRedemptionRequests')
+          .where('userId', isEqualTo: user.uid)
+          .get();
+      int pendingRequestedPaise = 0;
+      for (final doc in reqSnap.docs) {
+        final d = doc.data();
+        final status = ((d['status'] as String?) ?? '').trim().toLowerCase();
+        if (status == 'pending') {
+          pendingRequestedPaise += (d['amountPaise'] as num?)?.toInt() ?? 0;
+        }
+      }
+
+      final withdrawablePaise =
+          (availablePaise - pendingRequestedPaise).clamp(0, availablePaise);
+      if (amountPaise > withdrawablePaise) {
+        final reqRupees = amountPaise ~/ 100;
+        final availRupees = withdrawablePaise ~/ 100;
+        final pendRupees = pendingRequestedPaise ~/ 100;
+        return (
+          ok: false,
+          error: pendRupees > 0
+              ? 'Cannot request ₹$reqRupees. You already have ₹$pendRupees in pending cashout request(s), so only ₹$availRupees is available to request now.'
+              : 'Requested amount (₹$reqRupees) exceeds your available balance (₹$availRupees).',
+        );
+      }
+
       final userSnap = await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
